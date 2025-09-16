@@ -430,8 +430,8 @@ func processWildStateJackpot(wildstate int, totalBet int) int64 {
 	switch wildstate {
 	case SYMBOL_WILD_BLUE:
 		return processBlueWildJackpot(totalBet)
-	case SYMBOL_WILD_RED:
-		return processRedWildJackpot(totalBet)
+	// case SYMBOL_WILD_RED:
+	// 	return processRedWildJackpot(totalBet)
 	default:
 		return 0
 	}
@@ -455,14 +455,14 @@ func processBlueWildJackpot(totalBet int) int64 {
 		// {JACKPOT_INDEX_GRAND, 3, totalBet},
 	}
 
-    for _, jp := range jackpotOrder {
-        if checkJackpotGate(jp.weightIdx, jp.threshold) {
-            // 藍色流程：只要實際領到一次JP，才記錄觸發
-            dataRecorder.RecordWildJackpotTrigger(0)
-            return awardWildJackpot(0, jp.index)
-        }
-    }
-    return 0
+	for _, jp := range jackpotOrder {
+		if checkJackpotGate(jp.weightIdx, jp.threshold) {
+			// 藍色流程：只要實際領到一次JP，才記錄觸發
+			dataRecorder.RecordWildJackpotTrigger(0)
+			return awardWildJackpot(0, jp.index)
+		}
+	}
+	return 0
 }
 
 // processRedWildJackpot 處理紅色WILD的彩金邏輯
@@ -482,25 +482,28 @@ func processRedWildJackpot(totalBet int) int64 {
 
 // processDoubleChooseStrategy 處理雙重選擇策略
 func processDoubleChooseStrategy(totalBet int) int64 {
-    var totalWin int64 = 0
+	var totalWin int64 = 0
 
 	// 檢查Grand gate
-    awardedOnce := false
-    if checkJackpotGate(3, 1) {
-        // 中Grand後抽取額外彩金
-        if !awardedOnce { dataRecorder.RecordWildJackpotTrigger(1); awardedOnce = true }
-        totalWin += awardRedJackpot(doublechoose, JACKPOT_INDEX_GRAND)
-        pickAgainIndex, _ := tool_function.GetResultByWeight(probSetting.JackpotMultiple, probSetting.JackpotAgainWeight)
-        totalWin += awardRedJackpot(doublechoose, pickAgainIndex)
-    } else {
-        // 沒中Grand，執行基礎彩金 + 可能的Grand策略
-        winFromBasic := processBasicJackpotWithGrandCheckRed(doublechoose, totalBet)
-        if winFromBasic > 0 && !awardedOnce {
-            dataRecorder.RecordWildJackpotTrigger(1)
-            awardedOnce = true
-        }
-        totalWin += winFromBasic
-    }
+	awardedOnce := false
+	if checkJackpotGate(3, 1) {
+		// 中Grand後抽取額外彩金
+		if !awardedOnce {
+			dataRecorder.RecordWildJackpotTrigger(1)
+			awardedOnce = true
+		}
+		totalWin += awardRedJackpot(doublechoose, JACKPOT_INDEX_GRAND)
+		pickAgainIndex, _ := tool_function.GetResultByWeight(probSetting.JackpotMultiple, probSetting.JackpotAgainWeight)
+		totalWin += awardRedJackpot(doublechoose, pickAgainIndex)
+	} else {
+		// 沒中Grand，執行基礎彩金 + 可能的Grand策略
+		winFromBasic := processBasicJackpotWithGrandCheckRed(doublechoose, totalBet)
+		if winFromBasic > 0 && !awardedOnce {
+			dataRecorder.RecordWildJackpotTrigger(1)
+			awardedOnce = true
+		}
+		totalWin += winFromBasic
+	}
 
 	return totalWin
 }
@@ -519,14 +522,14 @@ func processUpgradeChooseStrategy(totalBet int) int64 {
 		{JACKPOT_INDEX_MINOR, 1, 1},
 	}
 
-    for _, jp := range jackpotOrder {
-        if checkJackpotGate(jp.weightIdx, jp.threshold) {
-            // 紅色升級策略：實際領到JP時記錄觸發（一次）
-            dataRecorder.RecordWildJackpotTrigger(1)
-            return awardRedJackpot(upgradechoose, jp.index)
-        }
-    }
-    return 0
+	for _, jp := range jackpotOrder {
+		if checkJackpotGate(jp.weightIdx, jp.threshold) {
+			// 紅色升級策略：實際領到JP時記錄觸發（一次）
+			dataRecorder.RecordWildJackpotTrigger(1)
+			return awardRedJackpot(upgradechoose, jp.index)
+		}
+	}
+	return 0
 }
 
 // processBasicJackpotWithGrandCheck 處理基礎彩金並檢查Grand
@@ -547,9 +550,9 @@ func processBasicJackpotWithGrandCheck(wildColor int, totalBet int) int64 {
 	}
 
 	wonBasicJP := false
-    for _, jp := range basicJackpots {
-        if checkJackpotGate(jp.weightIdx, 1) {
-            totalWin += awardWildJackpot(wildColor, jp.index)
+	for _, jp := range basicJackpots {
+		if checkJackpotGate(jp.weightIdx, 1) {
+			totalWin += awardWildJackpot(wildColor, jp.index)
 
 			JPWeights[jp.jpWeightIdx] = 0 // 把該彩金的權重設為0
 			wonBasicJP = true
@@ -558,15 +561,15 @@ func processBasicJackpotWithGrandCheck(wildColor int, totalBet int) int64 {
 	}
 
 	// 如果中了基礎JP，再檢查Grand
-    if wonBasicJP {
-        if checkJackpotGate(3, 1) {
-            totalWin += awardWildJackpot(wildColor, JACKPOT_INDEX_GRAND)
-        } else {
-            // 沒中Grand，從剩下的基礎JP抽取一個
-            pickAgainIndex, _ := tool_function.GetResultByWeight(JPWeights, probSetting.JackpotAgainWeight)
-            totalWin += awardWildJackpot(wildColor, pickAgainIndex)
-    }
-    }
+	if wonBasicJP {
+		if checkJackpotGate(3, 1) {
+			totalWin += awardWildJackpot(wildColor, JACKPOT_INDEX_GRAND)
+		} else {
+			// 沒中Grand，從剩下的基礎JP抽取一個
+			pickAgainIndex, _ := tool_function.GetResultByWeight(JPWeights, probSetting.JackpotAgainWeight)
+			totalWin += awardWildJackpot(wildColor, pickAgainIndex)
+		}
+	}
 
 	return totalWin
 }
@@ -580,72 +583,72 @@ func checkJackpotGate(weightIndex int, threshold int) bool {
 
 // awardJackpot 給予彩金並記錄
 func awardJackpot(jackpotIndex int) int64 {
-    jackpotWin := jackpotManager.WinJackpot(jackpotIndex)
-    dataRecorder.SpecialGameAddTotalWin(jackpotWin)
-    dataRecorder.SpecialGameAddJackpotWin(jackpotIndex, jackpotWin)
-    return jackpotWin
+	jackpotWin := jackpotManager.WinJackpot(jackpotIndex)
+	dataRecorder.SpecialGameAddTotalWin(jackpotWin)
+	dataRecorder.SpecialGameAddJackpotWin(jackpotIndex, jackpotWin)
+	return jackpotWin
 }
 
 // awardWildJackpot 給予彩金（Wild 顏色流程）並記錄顏色/類型統計（觸發次數在流程層級記錄）
 // wildColor: 0 藍色, 1 紅色
 func awardWildJackpot(wildColor int, jackpotIndex int) int64 {
-    jackpotWin := jackpotManager.WinJackpot(jackpotIndex)
-    dataRecorder.SpecialGameAddTotalWin(jackpotWin)
-    dataRecorder.SpecialGameAddJackpotWin(jackpotIndex, jackpotWin)
+	jackpotWin := jackpotManager.WinJackpot(jackpotIndex)
+	dataRecorder.SpecialGameAddTotalWin(jackpotWin)
+	dataRecorder.SpecialGameAddJackpotWin(jackpotIndex, jackpotWin)
 
-    // Wild 顏色與類型統計
-    dataRecorder.RecordWildJackpotAward(wildColor, jackpotIndex, jackpotWin)
+	// Wild 顏色與類型統計
+	dataRecorder.RecordWildJackpotAward(wildColor, jackpotIndex, jackpotWin)
 
-    return jackpotWin
+	return jackpotWin
 }
 
 // awardRedJackpot 包裝紅色流程（double / upgrade）領獎並記錄細分統計
 func awardRedJackpot(flowType int, jackpotIndex int) int64 {
-    win := awardWildJackpot(1, jackpotIndex)
-    if flowType == doublechoose {
-        dataRecorder.RecordRedDoubleJackpotAward(jackpotIndex, win)
-    } else if flowType == upgradechoose {
-        dataRecorder.RecordRedUpgradeJackpotAward(jackpotIndex, win)
-    }
-    return win
+	win := awardWildJackpot(1, jackpotIndex)
+	if flowType == doublechoose {
+		dataRecorder.RecordRedDoubleJackpotAward(jackpotIndex, win)
+	} else if flowType == upgradechoose {
+		dataRecorder.RecordRedUpgradeJackpotAward(jackpotIndex, win)
+	}
+	return win
 }
 
 // processBasicJackpotWithGrandCheckRed 使用紅色流程細分統計的版本
 func processBasicJackpotWithGrandCheckRed(flowType int, totalBet int) int64 {
-    var totalWin int64 = 0
-    JPWeights := make([]int, len(probSetting.JackpotMultiple))
-    copy(JPWeights, probSetting.JackpotMultiple)
+	var totalWin int64 = 0
+	JPWeights := make([]int, len(probSetting.JackpotMultiple))
+	copy(JPWeights, probSetting.JackpotMultiple)
 
-    basicJackpots := []struct {
-        index       int
-        weightIdx   int
-        jpWeightIdx int
-    }{
-        {JACKPOT_INDEX_MAJOR, 2, 2},
-        {JACKPOT_INDEX_MINOR, 1, 1},
-        {JACKPOT_INDEX_MINI, 0, 0},
-    }
+	basicJackpots := []struct {
+		index       int
+		weightIdx   int
+		jpWeightIdx int
+	}{
+		{JACKPOT_INDEX_MAJOR, 2, 2},
+		{JACKPOT_INDEX_MINOR, 1, 1},
+		{JACKPOT_INDEX_MINI, 0, 0},
+	}
 
-    wonBasicJP := false
-    for _, jp := range basicJackpots {
-        if checkJackpotGate(jp.weightIdx, 1) {
-            totalWin += awardRedJackpot(flowType, jp.index)
-            JPWeights[jp.jpWeightIdx] = 0
-            wonBasicJP = true
-            break
-        }
-    }
+	wonBasicJP := false
+	for _, jp := range basicJackpots {
+		if checkJackpotGate(jp.weightIdx, 1) {
+			totalWin += awardRedJackpot(flowType, jp.index)
+			JPWeights[jp.jpWeightIdx] = 0
+			wonBasicJP = true
+			break
+		}
+	}
 
-    if wonBasicJP {
-        if checkJackpotGate(3, 1) {
-            totalWin += awardRedJackpot(flowType, JACKPOT_INDEX_GRAND)
-        } else {
-            pickAgainIndex, _ := tool_function.GetResultByWeight(JPWeights, probSetting.JackpotAgainWeight)
-            totalWin += awardRedJackpot(flowType, pickAgainIndex)
-        }
-    }
+	if wonBasicJP {
+		if checkJackpotGate(3, 1) {
+			totalWin += awardRedJackpot(flowType, JACKPOT_INDEX_GRAND)
+		} else {
+			pickAgainIndex, _ := tool_function.GetResultByWeight(JPWeights, probSetting.JackpotAgainWeight)
+			totalWin += awardRedJackpot(flowType, pickAgainIndex)
+		}
+	}
 
-    return totalWin
+	return totalWin
 }
 
 // checkInvalidWildCombination 檢查reel_data是否同時存在1、3、4的無效符號組合

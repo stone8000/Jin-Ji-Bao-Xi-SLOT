@@ -158,7 +158,7 @@ func NewProbSetting() *ProbSetting {
 	// jackpotWeight := []int{257, 1600, 3700, 80000000, 300000000}
 	// jackpotAgainWeight := []int{59200, 9509, 4112, 0, 0}
 	jackpotMultiple := []int{880, 1880, 3880, 15000, 100000} //8.8, 18.8, 38.8, 150, 1000 倍totalbet
-	jackpotAccRate := []float64{0.0, 0.0, 0.0, 0.0, 0.0}
+	jackpotAccRate := []float64{0.0, 0.0, 0.0, 0.001, 0.001}
 	jackpotWeight := []int{320, 1000, 2700, 15000, 60000}
 	jackpotAgainWeight := []int{675, 216, 80, 0, 0}
 	//------------------------------------
