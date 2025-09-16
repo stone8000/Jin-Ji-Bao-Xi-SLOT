@@ -87,6 +87,10 @@ type DataRecorder struct {
 	//Wild殘留局數統計 (殘留局數 3,4,5,6,7,8,9,10)
 	WildReSpinCount [11]int64 // 統計wild殘留3~10局的次數，index 0-2不使用，index 3-10對應殘留3-10局
 
+	// Wild符號出現次數統計 (0:藍色, 1:紅色)
+	WildAppearanceCount      [2]int64 // 統計每手盤面出現紅色/藍色wild符號的次數
+	TotalWildAppearanceCount int64    // 統計總共出現wild符號的次數
+
 	// Wild彩金統計 (0:藍色, 1:紅色)
 	WildJackpotTrigger     [2]int64   // Wild彩金觸發次數
 	WildJackpotWin         [2]int64   // Wild彩金總贏分
@@ -715,6 +719,25 @@ func (r *DataRecorder) RecordRedDoubleJackpotAward(jackpotIndex int, amount int6
 	}
 }
 
+// RecordWildAppearance 記錄每手盤面出現的wild符號顏色
+// wildColor: 0 藍色, 1 紅色
+func (r *DataRecorder) RecordWildAppearance(wildColor int) {
+	if wildColor >= 0 && wildColor <= 1 {
+		r.WildAppearanceCount[wildColor]++
+		r.TotalWildAppearanceCount++
+	}
+}
+
+// GetWildAppearanceRatio 獲取wild符號出現比例
+func (r *DataRecorder) GetWildAppearanceRatio() (float64, float64) {
+	if r.TotalWildAppearanceCount == 0 {
+		return 0.0, 0.0
+	}
+	blueRatio := float64(r.WildAppearanceCount[0]) / float64(r.TotalWildAppearanceCount)
+	redRatio := float64(r.WildAppearanceCount[1]) / float64(r.TotalWildAppearanceCount)
+	return blueRatio, redRatio
+}
+
 // RecordRedUpgradeJackpotAward 記錄紅色（upgrade流程）彩金領取資訊
 func (r *DataRecorder) RecordRedUpgradeJackpotAward(jackpotIndex int, amount int64) {
 	r.RedUpgradeWin += amount
@@ -1027,6 +1050,14 @@ func (r *DataRecorder) PrintRecord() {
 			jackpotNames[i], rtp, freq, multi, maxMulti,
 		))
 	}
+
+	// Wild 符號出現比例統計
+	builder.WriteString("********** Wild Appearance Ratio **********\n")
+	blueRatio, redRatio := r.GetWildAppearanceRatio()
+	builder.WriteString("Wild 符號出現次數統計:\n")
+	builder.WriteString(fmt.Sprintf("藍色 Wild 出現次數: %d (%.2f%%)\n", r.WildAppearanceCount[0], blueRatio*100))
+	builder.WriteString(fmt.Sprintf("紅色 Wild 出現次數: %d (%.2f%%)\n", r.WildAppearanceCount[1], redRatio*100))
+	builder.WriteString(fmt.Sprintf("總 Wild 出現次數: %d\n", r.TotalWildAppearanceCount))
 
 	// Wild Red Double Jackpot 詳細統計
 	builder.WriteString("********** Wild Red Double Jackpot INFO **********\n")

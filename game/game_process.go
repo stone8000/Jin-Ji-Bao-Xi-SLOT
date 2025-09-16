@@ -320,6 +320,13 @@ func mainGameProcess(MainGameSetIndex int, main_result *play_data.MainResult, pl
 	}
 
 	if wildstate != -1 {
+		// 記錄wild符號出現統計
+		if wildstate == SYMBOL_WILD_BLUE {
+			dataRecorder.RecordWildAppearance(0) // 0 代表藍色
+		} else if wildstate == SYMBOL_WILD_RED {
+			dataRecorder.RecordWildAppearance(1) // 1 代表紅色
+		}
+
 		jackpotWin += processWildStateJackpot(wildstate, playInfo.TotalBet)
 		if jackpotWin > 0 {
 			// fmt.Printf("jackpotWin: %d\n", jackpotWin)
@@ -428,10 +435,10 @@ func processWildColorTransformation(main_result *play_data.MainResult, reel_data
 // processWildStateJackpot 處理Wild狀態的彩金邏輯
 func processWildStateJackpot(wildstate int, totalBet int) int64 {
 	switch wildstate {
-	case SYMBOL_WILD_BLUE:
-		return processBlueWildJackpot(totalBet)
-	// case SYMBOL_WILD_RED:
-	// 	return processRedWildJackpot(totalBet)
+	// case SYMBOL_WILD_BLUE:
+	// 	return processBlueWildJackpot(totalBet)
+	case SYMBOL_WILD_RED:
+		return processRedWildJackpot(totalBet)
 	default:
 		return 0
 	}
@@ -486,7 +493,7 @@ func processDoubleChooseStrategy(totalBet int) int64 {
 
 	// 檢查Grand gate
 	awardedOnce := false
-	if checkJackpotGate(3, 1) {
+	if checkJackpotGate(3, 15000) {
 		// 中Grand後抽取額外彩金
 		if !awardedOnce {
 			dataRecorder.RecordWildJackpotTrigger(1)
@@ -497,7 +504,7 @@ func processDoubleChooseStrategy(totalBet int) int64 {
 		totalWin += awardRedJackpot(doublechoose, pickAgainIndex)
 	} else {
 		// 沒中Grand，執行基礎彩金 + 可能的Grand策略
-		winFromBasic := processBasicJackpotWithGrandCheckRed(doublechoose, totalBet)
+		winFromBasic := processBasicJackpotWithGrandCheckRed(doublechoose, 15000)
 		if winFromBasic > 0 && !awardedOnce {
 			dataRecorder.RecordWildJackpotTrigger(1)
 			awardedOnce = true
@@ -576,6 +583,10 @@ func processBasicJackpotWithGrandCheck(wildColor int, totalBet int) int64 {
 
 // checkJackpotGate 檢查是否通過彩金門檻
 func checkJackpotGate(weightIndex int, threshold int) bool {
+	// 如果權重為0，直接返回false，避免rand.Intn(0)造成panic
+	if probSetting.JackpotWeight[weightIndex] == 0 {
+		return false
+	}
 	randomValue := rand.Intn(probSetting.JackpotWeight[weightIndex])
 	remainder := randomValue % probSetting.JackpotWeight[weightIndex]
 	return remainder < threshold

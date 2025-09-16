@@ -163,8 +163,10 @@ func NewProbSetting() *ProbSetting {
 	jackpotAgainWeight := []int{675, 216, 80, 0, 0}
 	//------------------------------------
 	// J0002 jackpot 選擇類型設定
-	jackpotchoosetypeResult := []int{0, 1} // Double, Upgrade
-	jackpotchoosetypeWeight := []int{49, 51}
+	// jackpotchoosetypeResult := []int{0, 1} // Upgrade, Double
+	jackpotchoosetypeResult := []int{1, 0} // Upgrade, Double
+	// jackpotchoosetypeWeight := []int{49, 51}
+	jackpotchoosetypeWeight := []int{49, 0}
 	//------------------------------------
 	// M0000 Main Game Wild 顏色設定
 	mainGameWildColorresult := []int{3, 4} //Blue, Red
