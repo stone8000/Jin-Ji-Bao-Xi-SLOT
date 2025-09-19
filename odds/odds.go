@@ -159,14 +159,15 @@ func NewProbSetting() *ProbSetting {
 	// jackpotAgainWeight := []int{59200, 9509, 4112, 0, 0}
 	jackpotMultiple := []int{880, 1880, 3880, 15000, 100000} //8.8, 18.8, 38.8, 150, 1000 倍totalbet
 	jackpotAccRate := []float64{0.0, 0.0, 0.0, 0.001, 0.001}
+	// jackpotWeight := []int{320, 1000, 2700, 15000, 60000}
 	jackpotWeight := []int{320, 1000, 2700, 15000, 60000}
 	jackpotAgainWeight := []int{675, 216, 80, 0, 0}
 	//------------------------------------
 	// J0002 jackpot 選擇類型設定
-	// jackpotchoosetypeResult := []int{0, 1} // Upgrade, Double
-	jackpotchoosetypeResult := []int{1, 0} // Upgrade, Double
-	// jackpotchoosetypeWeight := []int{49, 51}
-	jackpotchoosetypeWeight := []int{49, 0}
+	jackpotchoosetypeResult := []int{0, 1} // Upgrade, Double
+	// jackpotchoosetypeResult := []int{1, 0} // Upgrade, Double
+	jackpotchoosetypeWeight := []int{49, 51}
+	// jackpotchoosetypeWeight := []int{49, 0}
 	//------------------------------------
 	// M0000 Main Game Wild 顏色設定
 	mainGameWildColorresult := []int{3, 4} //Blue, Red

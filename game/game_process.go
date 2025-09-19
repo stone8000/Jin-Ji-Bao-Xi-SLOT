@@ -435,8 +435,8 @@ func processWildColorTransformation(main_result *play_data.MainResult, reel_data
 // processWildStateJackpot 處理Wild狀態的彩金邏輯
 func processWildStateJackpot(wildstate int, totalBet int) int64 {
 	switch wildstate {
-	// case SYMBOL_WILD_BLUE:
-	// 	return processBlueWildJackpot(totalBet)
+	case SYMBOL_WILD_BLUE:
+		return processBlueWildJackpot(totalBet)
 	case SYMBOL_WILD_RED:
 		return processRedWildJackpot(totalBet)
 	default:
@@ -466,6 +466,8 @@ func processBlueWildJackpot(totalBet int) int64 {
 		if checkJackpotGate(jp.weightIdx, jp.threshold) {
 			// 藍色流程：只要實際領到一次JP，才記錄觸發
 			dataRecorder.RecordWildJackpotTrigger(0)
+			dataRecorder.RecordFlowTrigger("BlueJackpot")
+			dataRecorder.RecordFlowTrigger("TotalJackpot")
 			return awardWildJackpot(0, jp.index)
 		}
 	}
@@ -493,10 +495,13 @@ func processDoubleChooseStrategy(totalBet int) int64 {
 
 	// 檢查Grand gate
 	awardedOnce := false
-	if checkJackpotGate(3, 15000) {
+	if checkJackpotGate(3, 1) {
 		// 中Grand後抽取額外彩金
 		if !awardedOnce {
 			dataRecorder.RecordWildJackpotTrigger(1)
+			dataRecorder.RecordFlowTrigger("RedJackpot")
+			dataRecorder.RecordFlowTrigger("RedDouble")
+			dataRecorder.RecordFlowTrigger("TotalJackpot")
 			awardedOnce = true
 		}
 		totalWin += awardRedJackpot(doublechoose, JACKPOT_INDEX_GRAND)
@@ -504,9 +509,12 @@ func processDoubleChooseStrategy(totalBet int) int64 {
 		totalWin += awardRedJackpot(doublechoose, pickAgainIndex)
 	} else {
 		// 沒中Grand，執行基礎彩金 + 可能的Grand策略
-		winFromBasic := processBasicJackpotWithGrandCheckRed(doublechoose, 15000)
+		winFromBasic := processBasicJackpotWithGrandCheckRed(doublechoose, 1)
 		if winFromBasic > 0 && !awardedOnce {
 			dataRecorder.RecordWildJackpotTrigger(1)
+			dataRecorder.RecordFlowTrigger("RedJackpot")
+			dataRecorder.RecordFlowTrigger("RedDouble")
+			dataRecorder.RecordFlowTrigger("TotalJackpot")
 			awardedOnce = true
 		}
 		totalWin += winFromBasic
@@ -533,6 +541,9 @@ func processUpgradeChooseStrategy(totalBet int) int64 {
 		if checkJackpotGate(jp.weightIdx, jp.threshold) {
 			// 紅色升級策略：實際領到JP時記錄觸發（一次）
 			dataRecorder.RecordWildJackpotTrigger(1)
+			dataRecorder.RecordFlowTrigger("RedJackpot")
+			dataRecorder.RecordFlowTrigger("RedUpgrade")
+			dataRecorder.RecordFlowTrigger("TotalJackpot")
 			return awardRedJackpot(upgradechoose, jp.index)
 		}
 	}
@@ -542,8 +553,8 @@ func processUpgradeChooseStrategy(totalBet int) int64 {
 // processBasicJackpotWithGrandCheck 處理基礎彩金並檢查Grand
 func processBasicJackpotWithGrandCheck(wildColor int, totalBet int) int64 {
 	var totalWin int64 = 0
-	JPWeights := make([]int, len(probSetting.JackpotMultiple))
-	copy(JPWeights, probSetting.JackpotMultiple)
+	JPWeights := make([]int, len(probSetting.JackpotAgainWeight))
+	copy(JPWeights, probSetting.JackpotAgainWeight)
 
 	// 按順序檢查 Major/Minor/Mini，只能中其中一個
 	basicJackpots := []struct {
@@ -573,7 +584,7 @@ func processBasicJackpotWithGrandCheck(wildColor int, totalBet int) int64 {
 			totalWin += awardWildJackpot(wildColor, JACKPOT_INDEX_GRAND)
 		} else {
 			// 沒中Grand，從剩下的基礎JP抽取一個
-			pickAgainIndex, _ := tool_function.GetResultByWeight(JPWeights, probSetting.JackpotAgainWeight)
+			pickAgainIndex, _ := tool_function.GetResultByWeight(probSetting.JackpotMultiple, JPWeights)
 			totalWin += awardWildJackpot(wildColor, pickAgainIndex)
 		}
 	}
@@ -627,8 +638,8 @@ func awardRedJackpot(flowType int, jackpotIndex int) int64 {
 // processBasicJackpotWithGrandCheckRed 使用紅色流程細分統計的版本
 func processBasicJackpotWithGrandCheckRed(flowType int, totalBet int) int64 {
 	var totalWin int64 = 0
-	JPWeights := make([]int, len(probSetting.JackpotMultiple))
-	copy(JPWeights, probSetting.JackpotMultiple)
+	JPWeights := make([]int, len(probSetting.JackpotAgainWeight))
+	copy(JPWeights, probSetting.JackpotAgainWeight)
 
 	basicJackpots := []struct {
 		index       int
@@ -654,7 +665,7 @@ func processBasicJackpotWithGrandCheckRed(flowType int, totalBet int) int64 {
 		if checkJackpotGate(3, 1) {
 			totalWin += awardRedJackpot(flowType, JACKPOT_INDEX_GRAND)
 		} else {
-			pickAgainIndex, _ := tool_function.GetResultByWeight(JPWeights, probSetting.JackpotAgainWeight)
+			pickAgainIndex, _ := tool_function.GetResultByWeight(probSetting.JackpotMultiple, JPWeights)
 			totalWin += awardRedJackpot(flowType, pickAgainIndex)
 		}
 	}

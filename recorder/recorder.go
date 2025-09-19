@@ -97,6 +97,15 @@ type DataRecorder struct {
 	WildJackpotWinTimes    [2]int64   // Wild彩金獲獎次數
 	WildJackpotWinMaxMulti [2]float64 // Wild彩金最大倍數
 
+	// 流程觸發次數統計（用於頻率計算）
+	FlowTriggerCounts struct {
+		TotalJackpot int64 // 總彩金流程觸發次數
+		BlueJackpot  int64 // 藍色流程觸發次數
+		RedJackpot   int64 // 紅色流程觸發次數
+		RedDouble    int64 // 紅色Double流程觸發次數
+		RedUpgrade   int64 // 紅色Upgrade流程觸發次數
+	}
+
 	// Wild彩金各類型統計 (0:藍色, 1:紅色) [wildColor][jackpotType]
 	WildJackpotTypeWin         [2][5]int64 // Wild彩金各類型贏分
 	WildJackpotTypeWinTimes    [2][5]int64 // Wild彩金各類型獲獎次數
@@ -274,6 +283,15 @@ func NewDataRecorder(playInfo *play_data.PlayInfo, round int, odds_version strin
 		WildJackpotWin:         [2]int64{0, 0},
 		WildJackpotWinTimes:    [2]int64{0, 0},
 		WildJackpotWinMaxMulti: [2]float64{0, 0},
+
+		// 初始化流程觸發次數統計
+		FlowTriggerCounts: struct {
+			TotalJackpot int64
+			BlueJackpot  int64
+			RedJackpot   int64
+			RedDouble    int64
+			RedUpgrade   int64
+		}{0, 0, 0, 0, 0},
 
 		// 初始化Wild彩金各類型統計
 		WildJackpotTypeWin:         [2][5]int64{{0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}},
@@ -728,6 +746,22 @@ func (r *DataRecorder) RecordWildAppearance(wildColor int) {
 	}
 }
 
+// RecordFlowTrigger 記錄流程觸發次數
+func (r *DataRecorder) RecordFlowTrigger(flowType string) {
+	switch flowType {
+	case "TotalJackpot":
+		r.FlowTriggerCounts.TotalJackpot++
+	case "BlueJackpot":
+		r.FlowTriggerCounts.BlueJackpot++
+	case "RedJackpot":
+		r.FlowTriggerCounts.RedJackpot++
+	case "RedDouble":
+		r.FlowTriggerCounts.RedDouble++
+	case "RedUpgrade":
+		r.FlowTriggerCounts.RedUpgrade++
+	}
+}
+
 // GetWildAppearanceRatio 獲取wild符號出現比例
 func (r *DataRecorder) GetWildAppearanceRatio() (float64, float64) {
 	if r.TotalWildAppearanceCount == 0 {
@@ -850,8 +884,10 @@ func (r *DataRecorder) PrintRecord() {
 				jpMax = r.JackpotWinMaxMulti[i]
 			}
 		}
+		if r.FlowTriggerCounts.TotalJackpot > 0 {
+			jpFreq = float64(r.TotalTimes) / float64(r.FlowTriggerCounts.TotalJackpot)
+		}
 		if jpTimes > 0 {
-			jpFreq = float64(r.TotalTimes) / float64(jpTimes)
 			jpMulti = float64(jpWinSum) / float64(jpTimes) / float64(r.SingleTotalBet)
 		}
 		builder.WriteString(fmt.Sprintf("%20s - %9.4f%% %9s %10.2f %9.2f %10s %10s %9.2f\n",
@@ -887,8 +923,10 @@ func (r *DataRecorder) PrintRecord() {
 				jpMax = r.JackpotWinMaxMulti[i]
 			}
 		}
+		if r.FlowTriggerCounts.TotalJackpot > 0 {
+			jpFreq = float64(r.TotalTimes) / float64(r.FlowTriggerCounts.TotalJackpot)
+		}
 		if jpTimes > 0 {
-			jpFreq = float64(r.TotalTimes) / float64(jpTimes)
 			jpMulti = float64(jpWinSum) / float64(jpTimes) / float64(r.SingleTotalBet)
 		}
 		builder.WriteString(fmt.Sprintf("%20s - %9.4f%% %10.2f %9.2f %9.2f\n",
@@ -903,8 +941,8 @@ func (r *DataRecorder) PrintRecord() {
 	if r.WildJackpotWinTimes[0] > 0 || r.WildJackpotWinTimes[1] > 0 {
 		// Blue
 		var blueFreq float64 = 0
-		if r.WildJackpotWinTimes[0] > 0 {
-			blueFreq = float64(r.TotalTimes) / float64(r.WildJackpotWinTimes[0])
+		if r.FlowTriggerCounts.BlueJackpot > 0 {
+			blueFreq = float64(r.TotalTimes) / float64(r.FlowTriggerCounts.BlueJackpot)
 		}
 		{
 			var blueMulti float64 = 0
@@ -922,8 +960,8 @@ func (r *DataRecorder) PrintRecord() {
 		}
 		// Red
 		var redFreq float64 = 0
-		if r.WildJackpotWinTimes[1] > 0 {
-			redFreq = float64(r.TotalTimes) / float64(r.WildJackpotWinTimes[1])
+		if r.FlowTriggerCounts.RedJackpot > 0 {
+			redFreq = float64(r.TotalTimes) / float64(r.FlowTriggerCounts.RedJackpot)
 		}
 		{
 			var redMulti float64 = 0
@@ -941,8 +979,8 @@ func (r *DataRecorder) PrintRecord() {
 		}
 		// Red (Double)
 		var redDoubleFreq float64 = 0
-		if r.RedDoubleWinTimes > 0 {
-			redDoubleFreq = float64(r.TotalTimes) / float64(r.RedDoubleWinTimes)
+		if r.FlowTriggerCounts.RedDouble > 0 {
+			redDoubleFreq = float64(r.TotalTimes) / float64(r.FlowTriggerCounts.RedDouble)
 		}
 		{
 			var doubleMulti float64 = 0
@@ -960,8 +998,8 @@ func (r *DataRecorder) PrintRecord() {
 		}
 		// Red (Upgrade)
 		var redUpgradeFreq float64 = 0
-		if r.RedUpgradeWinTimes > 0 {
-			redUpgradeFreq = float64(r.TotalTimes) / float64(r.RedUpgradeWinTimes)
+		if r.FlowTriggerCounts.RedUpgrade > 0 {
+			redUpgradeFreq = float64(r.TotalTimes) / float64(r.FlowTriggerCounts.RedUpgrade)
 		}
 		{
 			var upgradeMulti float64 = 0
@@ -1051,13 +1089,13 @@ func (r *DataRecorder) PrintRecord() {
 		))
 	}
 
-	// Wild 符號出現比例統計
-	builder.WriteString("********** Wild Appearance Ratio **********\n")
-	blueRatio, redRatio := r.GetWildAppearanceRatio()
-	builder.WriteString("Wild 符號出現次數統計:\n")
-	builder.WriteString(fmt.Sprintf("藍色 Wild 出現次數: %d (%.2f%%)\n", r.WildAppearanceCount[0], blueRatio*100))
-	builder.WriteString(fmt.Sprintf("紅色 Wild 出現次數: %d (%.2f%%)\n", r.WildAppearanceCount[1], redRatio*100))
-	builder.WriteString(fmt.Sprintf("總 Wild 出現次數: %d\n", r.TotalWildAppearanceCount))
+	// // Wild 符號出現比例統計
+	// builder.WriteString("********** Wild Appearance Ratio **********\n")
+	// blueRatio, redRatio := r.GetWildAppearanceRatio()
+	// builder.WriteString("Wild 符號出現次數統計:\n")
+	// builder.WriteString(fmt.Sprintf("藍色 Wild 出現次數: %d (%.2f%%)\n", r.WildAppearanceCount[0], blueRatio*100))
+	// builder.WriteString(fmt.Sprintf("紅色 Wild 出現次數: %d (%.2f%%)\n", r.WildAppearanceCount[1], redRatio*100))
+	// builder.WriteString(fmt.Sprintf("總 Wild 出現次數: %d\n", r.TotalWildAppearanceCount))
 
 	// Wild Red Double Jackpot 詳細統計
 	builder.WriteString("********** Wild Red Double Jackpot INFO **********\n")
