@@ -91,6 +91,10 @@ type DataRecorder struct {
 	WildAppearanceCount      [2]int64 // 統計每手盤面出現紅色/藍色wild符號的次數
 	TotalWildAppearanceCount int64    // 統計總共出現wild符號的次數
 
+	// 新Wild出現頻率統計
+	NewWildAppearanceCount int64 // 統計盤面轉出新Wild的次數
+	TotalSpinCount         int64 // 統計總轉動次數（用於計算頻率）
+
 	// Wild彩金統計 (0:藍色, 1:紅色)
 	WildJackpotTrigger     [2]int64   // Wild彩金觸發次數
 	WildJackpotWin         [2]int64   // Wild彩金總贏分
@@ -277,6 +281,10 @@ func NewDataRecorder(playInfo *play_data.PlayInfo, round int, odds_version strin
 		InitialFullReelCount:  [6]int64{0, 0, 0, 0, 0, 0},
 		FullReelCount:         [6]int64{0, 0, 0, 0, 0, 0},
 		WildReSpinCount:       [11]int64{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+
+		// 初始化新Wild出現頻率統計
+		NewWildAppearanceCount: 0,
+		TotalSpinCount:         0,
 
 		// 初始化Wild彩金統計
 		WildJackpotTrigger:     [2]int64{0, 0},
@@ -772,6 +780,28 @@ func (r *DataRecorder) GetWildAppearanceRatio() (float64, float64) {
 	return blueRatio, redRatio
 }
 
+// RecordNewWildAppearance 記錄盤面轉出新Wild的情況
+func (r *DataRecorder) RecordNewWildAppearance(hasNewWild bool) {
+	r.TotalSpinCount++
+	if hasNewWild {
+		r.NewWildAppearanceCount++
+	}
+}
+
+// GetNewWildFrequency 獲取新Wild出現的頻率
+func (r *DataRecorder) GetNewWildFrequency() float64 {
+	if r.TotalSpinCount == 0 {
+		return 0.0
+	}
+	return float64(r.NewWildAppearanceCount) / float64(r.TotalSpinCount)
+}
+
+// GetNewWildFrequencyInfo 獲取新Wild頻率的詳細資訊
+func (r *DataRecorder) GetNewWildFrequencyInfo() (int64, int64, float64) {
+	frequency := r.GetNewWildFrequency()
+	return r.NewWildAppearanceCount, r.TotalSpinCount, frequency
+}
+
 // RecordRedUpgradeJackpotAward 記錄紅色（upgrade流程）彩金領取資訊
 func (r *DataRecorder) RecordRedUpgradeJackpotAward(jackpotIndex int, amount int64) {
 	r.RedUpgradeWin += amount
@@ -1089,13 +1119,23 @@ func (r *DataRecorder) PrintRecord() {
 		))
 	}
 
-	// // Wild 符號出現比例統計
-	// builder.WriteString("********** Wild Appearance Ratio **********\n")
-	// blueRatio, redRatio := r.GetWildAppearanceRatio()
-	// builder.WriteString("Wild 符號出現次數統計:\n")
-	// builder.WriteString(fmt.Sprintf("藍色 Wild 出現次數: %d (%.2f%%)\n", r.WildAppearanceCount[0], blueRatio*100))
-	// builder.WriteString(fmt.Sprintf("紅色 Wild 出現次數: %d (%.2f%%)\n", r.WildAppearanceCount[1], redRatio*100))
-	// builder.WriteString(fmt.Sprintf("總 Wild 出現次數: %d\n", r.TotalWildAppearanceCount))
+	// Wild 符號出現比例統計
+	builder.WriteString("********** Wild Appearance Ratio **********\n")
+	blueRatio, redRatio := r.GetWildAppearanceRatio()
+	builder.WriteString("Wild 符號出現次數統計:\n")
+	builder.WriteString(fmt.Sprintf("藍色 Wild 出現次數: %d (%.2f%%)\n", r.WildAppearanceCount[0], blueRatio*100))
+	builder.WriteString(fmt.Sprintf("紅色 Wild 出現次數: %d (%.2f%%)\n", r.WildAppearanceCount[1], redRatio*100))
+	builder.WriteString(fmt.Sprintf("總 Wild 出現次數: %d\n", r.TotalWildAppearanceCount))
+
+	// 新Wild出現頻率統計
+	builder.WriteString("********** New Wild Frequency **********\n")
+	newWildCount, totalSpins, newWildFreq := r.GetNewWildFrequencyInfo()
+	builder.WriteString(fmt.Sprintf("新Wild出現次數: %d\n", newWildCount))
+	builder.WriteString(fmt.Sprintf("總轉動次數: %d\n", totalSpins))
+	builder.WriteString(fmt.Sprintf("新Wild出現頻率: %.4f (%.2f%%)\n", newWildFreq, newWildFreq*100))
+	if newWildFreq > 0 {
+		builder.WriteString(fmt.Sprintf("平均每 %.1f 手出現一次新Wild\n", 1.0/newWildFreq))
+	}
 
 	// Wild Red Double Jackpot 詳細統計
 	builder.WriteString("********** Wild Red Double Jackpot INFO **********\n")

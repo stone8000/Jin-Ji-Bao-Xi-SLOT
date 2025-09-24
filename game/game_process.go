@@ -359,6 +359,9 @@ func mainGameProcess(MainGameSetIndex int, main_result *play_data.MainResult, pl
 	check.GameCheck(main_result, reel_data, probSetting, dataRecorder, REEL_LENGTH, REEL_AMOUNT, lineData, is_guarantee)
 	// fmt.Printf("--------------------------------\n")
 
+	// 記錄新Wild出現頻率
+	dataRecorder.RecordNewWildAppearance(main_result.NewWild)
+
 	//檢查SS與wild給予分數
 	for i := 0; i < REEL_AMOUNT; i++ {
 		for j := 0; j < REEL_LENGTH; j++ {
