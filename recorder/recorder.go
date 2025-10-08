@@ -95,6 +95,10 @@ type DataRecorder struct {
 	NewWildAppearanceCount int64 // 統計盤面轉出新Wild的次數
 	TotalSpinCount         int64 // 統計總轉動次數（用於計算頻率）
 
+	// MainGame Wild出現頻率統計（包含新轉出和殘留的wild）
+	MainGameWildAppearanceCount int64 // 統計MainGame中出現wild的次數
+	MainGameTotalSpinCount      int64 // 統計MainGame總轉動次數（用於計算頻率）
+
 	// Wild彩金統計 (0:藍色, 1:紅色)
 	WildJackpotTrigger     [2]int64   // Wild彩金觸發次數
 	WildJackpotWin         [2]int64   // Wild彩金總贏分
@@ -193,7 +197,7 @@ func NewDataRecorder(playInfo *play_data.PlayInfo, round int, odds_version strin
 		SpecialGameMaxMulti:       [4]float64{0, 0, 0, 0},
 		SpecialGameName: [4]string{
 			"Ultra",
-			"Strong",
+			"Super",
 			"Normal",
 			"Weak",
 		},
@@ -285,6 +289,10 @@ func NewDataRecorder(playInfo *play_data.PlayInfo, round int, odds_version strin
 		// 初始化新Wild出現頻率統計
 		NewWildAppearanceCount: 0,
 		TotalSpinCount:         0,
+
+		// 初始化MainGame Wild出現頻率統計
+		MainGameWildAppearanceCount: 0,
+		MainGameTotalSpinCount:      0,
 
 		// 初始化Wild彩金統計
 		WildJackpotTrigger:     [2]int64{0, 0},
@@ -802,6 +810,28 @@ func (r *DataRecorder) GetNewWildFrequencyInfo() (int64, int64, float64) {
 	return r.NewWildAppearanceCount, r.TotalSpinCount, frequency
 }
 
+// RecordMainGameWildAppearance 記錄MainGame中wild符號出現的情況（包含新轉出和殘留的）
+func (r *DataRecorder) RecordMainGameWildAppearance(hasWild bool) {
+	r.MainGameTotalSpinCount++
+	if hasWild {
+		r.MainGameWildAppearanceCount++
+	}
+}
+
+// GetMainGameWildFrequency 獲取MainGame中Wild出現的頻率
+func (r *DataRecorder) GetMainGameWildFrequency() float64 {
+	if r.MainGameTotalSpinCount == 0 {
+		return 0.0
+	}
+	return float64(r.MainGameWildAppearanceCount) / float64(r.MainGameTotalSpinCount)
+}
+
+// GetMainGameWildFrequencyInfo 獲取MainGame Wild頻率的詳細資訊
+func (r *DataRecorder) GetMainGameWildFrequencyInfo() (int64, int64, float64) {
+	frequency := r.GetMainGameWildFrequency()
+	return r.MainGameWildAppearanceCount, r.MainGameTotalSpinCount, frequency
+}
+
 // RecordRedUpgradeJackpotAward 記錄紅色（upgrade流程）彩金領取資訊
 func (r *DataRecorder) RecordRedUpgradeJackpotAward(jackpotIndex int, amount int64) {
 	r.RedUpgradeWin += amount
@@ -860,6 +890,36 @@ func (r *DataRecorder) PrintRecord() {
 		float64(r.MainMaxWinMultiple),
 	))
 
+	// Jackpot
+	{
+		var jpTimes int64 = tool_function.Sum(r.JackpotWinTimes[:])
+		var jpWinSum int64 = tool_function.Sum(r.JackpotWin[:])
+		var jpFreq float64 = 0
+		var jpMulti float64 = 0
+		var jpMax float64 = 0
+		for i := 0; i < 5; i++ {
+			if r.JackpotWinMaxMulti[i] > jpMax {
+				jpMax = r.JackpotWinMaxMulti[i]
+			}
+		}
+		if r.FlowTriggerCounts.TotalJackpot > 0 {
+			jpFreq = float64(r.TotalTimes) / float64(r.FlowTriggerCounts.TotalJackpot)
+		}
+		if jpTimes > 0 {
+			jpMulti = float64(jpWinSum) / float64(jpTimes) / float64(r.SingleTotalBet)
+		}
+		builder.WriteString(fmt.Sprintf("%20s - %9.4f%% %9s %10.2f %9.2f %10s %10s %9.2f\n",
+			"Jackpot",
+			float64(100*jpWinSum)/float64(totalBet),
+			"-",
+			jpFreq,
+			jpMulti,
+			"-",
+			"-",
+			jpMax,
+		))
+	}
+
 	// SpecialGame
 	var SpecialGameTotalWin int64 = 0
 	var SpecialGameTotalEnterTimes int64 = 0
@@ -900,35 +960,6 @@ func (r *DataRecorder) PrintRecord() {
 			float64(r.SpecialGameTimes[specialGameID])/float64(r.SpecialGameEnterTimes[specialGameID]),
 			float64(100*r.SpecialGameRetriggerTimes[specialGameID])/float64(r.SpecialGameEnterTimes[specialGameID]),
 			float64(r.SpecialGameMaxMulti[specialGameID]),
-		))
-	}
-	// Jackpot
-	{
-		var jpTimes int64 = tool_function.Sum(r.JackpotWinTimes[:])
-		var jpWinSum int64 = tool_function.Sum(r.JackpotWin[:])
-		var jpFreq float64 = 0
-		var jpMulti float64 = 0
-		var jpMax float64 = 0
-		for i := 0; i < 5; i++ {
-			if r.JackpotWinMaxMulti[i] > jpMax {
-				jpMax = r.JackpotWinMaxMulti[i]
-			}
-		}
-		if r.FlowTriggerCounts.TotalJackpot > 0 {
-			jpFreq = float64(r.TotalTimes) / float64(r.FlowTriggerCounts.TotalJackpot)
-		}
-		if jpTimes > 0 {
-			jpMulti = float64(jpWinSum) / float64(jpTimes) / float64(r.SingleTotalBet)
-		}
-		builder.WriteString(fmt.Sprintf("%20s - %9.4f%% %9s %10.2f %9.2f %10s %10s %9.2f\n",
-			"Jackpot",
-			float64(100*jpWinSum)/float64(totalBet),
-			"-",
-			jpFreq,
-			jpMulti,
-			"-",
-			"-",
-			jpMax,
 		))
 	}
 
@@ -1135,6 +1166,16 @@ func (r *DataRecorder) PrintRecord() {
 	builder.WriteString(fmt.Sprintf("新Wild出現頻率: %.4f (%.2f%%)\n", newWildFreq, newWildFreq*100))
 	if newWildFreq > 0 {
 		builder.WriteString(fmt.Sprintf("平均每 %.1f 手出現一次新Wild\n", 1.0/newWildFreq))
+	}
+
+	// MainGame Wild出現頻率統計（包含新轉出和殘留的wild）
+	builder.WriteString("********** MainGame Wild Frequency **********\n")
+	mainGameWildCount, mainGameTotalSpins, mainGameWildFreq := r.GetMainGameWildFrequencyInfo()
+	builder.WriteString(fmt.Sprintf("MainGame Wild出現次數: %d\n", mainGameWildCount))
+	builder.WriteString(fmt.Sprintf("MainGame總轉動次數: %d\n", mainGameTotalSpins))
+	builder.WriteString(fmt.Sprintf("MainGame Wild出現頻率: %.4f (%.2f%%)\n", mainGameWildFreq, mainGameWildFreq*100))
+	if mainGameWildFreq > 0 {
+		builder.WriteString(fmt.Sprintf("平均每 %.1f 手可以看到一次Wild（包含新轉出和殘留的）\n", 1.0/mainGameWildFreq))
 	}
 
 	// Wild Red Double Jackpot 詳細統計

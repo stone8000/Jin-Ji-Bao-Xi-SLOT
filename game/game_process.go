@@ -342,6 +342,10 @@ func mainGameProcess(MainGameSetIndex int, main_result *play_data.MainResult, pl
 		// 加總所有特殊符號
 		total_wild_symbols += wild_num + wild_blue_num + wild_red_num
 	}
+
+	// 記錄MainGame中wild符號出現的情況（包含新轉出和殘留的）
+	hasWildInMainGame := total_wild_symbols > 0
+	dataRecorder.RecordMainGameWildAppearance(hasWildInMainGame)
 	if total_wild_symbols == 0 && probSetting.KillState {
 		kill := tool_function.GetResultByGate(probSetting.KillGate)
 		if kill {
@@ -957,9 +961,9 @@ outerLoop:
 	// fmt.Printf("totalWin:%v\n", totalWin)
 
 	// 記錄FG資料 勿刪除
-	dataRecorder.SpecialGameAddRecordWin(FREE_GAME_ID_normal, totalWin)
-	dataRecorder.SpecialGameAddEnterTime(FREE_GAME_ID_normal)
-	dataRecorder.SpecialGameAddSpinTime(FREE_GAME_ID_normal, actually_spin_num)
+	dataRecorder.SpecialGameAddRecordWin(free_game_type, totalWin)
+	dataRecorder.SpecialGameAddEnterTime(free_game_type)
+	dataRecorder.SpecialGameAddSpinTime(free_game_type, actually_spin_num)
 	dataRecorder.PercentileRecord(PercentileRecordTypeFreeSpinNum, int64(actually_spin_num))
 	dataRecorder.UpdateSpecialGameMaxSpin(actually_spin_num)
 
