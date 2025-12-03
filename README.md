@@ -1,4 +1,6 @@
-# Golden Tree Fortune - Game Fast Test System
+# Jin-Ji-Bao-Xi-SLOT
+
+A high-payout slot machine with multiple free-spin modes and fixed jackpots — inspired by Light & Wonder's Jin Ji Bao Xi
 
 [![Go Version](https://img.shields.io/badge/Go-1.20+-00ADD8?style=flat&logo=go)](https://golang.org/)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -115,8 +117,8 @@ Golden Tree Fortune/
 
 1. **Clone the project**
 ```bash
-git clone <repository-url>
-cd 金樹報喜
+git clone https://github.com/stone8000/Jin-Ji-Bao-Xi-SLOT.git
+cd Jin-Ji-Bao-Xi-SLOT
 ```
 
 2. **Install dependencies**
@@ -384,4 +386,4 @@ Issues and Pull Requests are welcome!
 
 ---
 
-**Golden Tree Fortune Fast Test System** - Making game testing simpler and more intuitive 🎉
+**Jin-Ji-Bao-Xi-SLOT** - A high-payout slot machine with multiple free-spin modes and fixed jackpots 🎉
