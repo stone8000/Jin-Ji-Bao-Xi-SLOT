@@ -1,0 +1,27 @@
+# 編譯產物
+*.exe
+*.dll
+*.so
+*.dylib
+
+# 測試文件
+test.exe
+test_output.txt
+
+# 調試文件
+__debug_bin*.exe
+
+# 臨時文件
+*.tmp
+*.log
+
+# IDE 文件
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# 系統文件
+.DS_Store
+Thumbs.db
+

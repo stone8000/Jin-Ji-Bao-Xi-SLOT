@@ -11,13 +11,11 @@ const (
 	TYPE_MAIN = 0
 	TYPE_FREE = 1
 
-	FEVERSYMBOLID   = 2
-	FEVERSYMBOLID_2 = 3
+	FEVERSYMBOLID   = 2 // Scatter紅色
+	FEVERSYMBOLID_2 = 6 // Scatter金色
 )
 
-// var WILDSYMBOLID = []int{1, 3, 4}
-
-var WILDSYMBOLID = []int{3, 4}
+var WILDSYMBOLID = []int{1}
 
 // 檢查是否為Wild符號
 func isWildSymbol(symbol int) bool {

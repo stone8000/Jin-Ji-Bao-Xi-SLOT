@@ -11,10 +11,9 @@ import (
 
 const (
 	// SYMBOL ID
-	SYMBOL_WILD      = 1
-	SYMBOL_SCATTER   = 2
-	SYMBOL_WILD_BLUE = 3
-	SYMBOL_WILD_RED  = 4
+	SYMBOL_WILD           = 1
+	SYMBOL_SCATTER        = 2 // 紅色Scatter
+	SYMBOL_SCATTER_GOLDEN = 6 // 金色Scatter
 
 	// Free Game ID
 	NORMAL_FREE_GAME_ID    = 0
@@ -35,18 +34,17 @@ func GameCheck(result *play_data.MainResult, reelData [][]int,
 }
 
 func specialGameCheck(main_result *play_data.MainResult, reelData [][]int, check_reel_amount int, probSetting *odds.ProbSetting, dataRecorder *recorder.DataRecorder, is_guarantee bool) {
-	//計算總共出現多少特殊符號 (SCATTER、WILD、SYMBOL_WILD_BLUE、SYMBOL_WILD_RED)
+	//計算總共出現多少特殊符號 (SCATTER、SCATTER_GOLDEN、WILD)
 	var total_special_symbols int = 0
 
 	for i := 0; i < int(check_reel_amount); i++ {
 		// 計算每個輪軸上的特殊符號數量
 		scatter_num := tool_function.ContainsNum(reelData[i], int(SYMBOL_SCATTER))
+		scatter_golden_num := tool_function.ContainsNum(reelData[i], int(SYMBOL_SCATTER_GOLDEN))
 		wild_num := tool_function.ContainsNum(reelData[i], int(SYMBOL_WILD))
-		wild_blue_num := tool_function.ContainsNum(reelData[i], int(SYMBOL_WILD_BLUE))
-		wild_red_num := tool_function.ContainsNum(reelData[i], int(SYMBOL_WILD_RED))
 
 		// 加總所有特殊符號
-		total_special_symbols += scatter_num + wild_num + wild_blue_num + wild_red_num
+		total_special_symbols += scatter_num + scatter_golden_num + wild_num
 	}
 
 	if total_special_symbols >= probSetting.EnterFreeGameGate {

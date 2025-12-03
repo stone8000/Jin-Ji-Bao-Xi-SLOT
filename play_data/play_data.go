@@ -27,6 +27,7 @@ type MainResult struct {
 	SpecialGame      []int
 	WinJP            int
 	ReelData         [][]int
+	RecordedReelData [][]int
 	NewWild          bool
 	WildReSpin       int
 	WildRemainRounds int // 追蹤wild實際殘留的局數
@@ -38,6 +39,7 @@ func NewMainResult() *MainResult {
 	var specialGame []int = []int{}
 	var winJP int = -1
 	var reelData [][]int = [][]int{}
+	var recordedReelData [][]int = [][]int{}
 	var newWild bool = false
 	var wildReSpin int = 0
 	var wildRemainRounds int = 0
@@ -54,6 +56,7 @@ func NewMainResult() *MainResult {
 		SpecialGame:      specialGame,
 		WinJP:            winJP,
 		ReelData:         reelData,
+		RecordedReelData: recordedReelData,
 		NewWild:          newWild,
 		WildReSpin:       wildReSpin,
 		WildRemainRounds: wildRemainRounds,
@@ -65,6 +68,7 @@ func (m *MainResult) Clear() {
 	m.TotalWin = 0
 	m.SpecialGame = []int{}
 	m.WinJP = -1
+	m.RecordedReelData = [][]int{}
 	m.ScorePlace = [][]int{
 		{0, 0, 0},
 		{0, 0, 0},

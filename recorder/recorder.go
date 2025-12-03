@@ -14,11 +14,14 @@ import (
 	"time"
 )
 
+const defaultScriptRecordCount = 500000
+
 type DataRecorder struct {
 	OddsVersion string
 	printRound  int
 
 	SingleTotalBet int
+	SingleLineBet  int // 單次線注，用於計算Jackpot倍數
 
 	TotalTimes         int64
 	TotalWin           int64
@@ -27,13 +30,17 @@ type DataRecorder struct {
 	SingleWinSquareSum int64
 	MaxWinMultiple     float64
 
+	// 腳本記錄器（用於產出JSON檔案）
+	ScriptRecorder         *ScriptRecorder
+	lastScriptSpinRecorded bool
+
 	MainWin            int64
 	MainWinTimes       int64
 	MainMaxWinMultiple float64
 
 	WinMultipleRange         [20]int64
-	WinMultipleTimesData     [6][20]int64
-	WinMultipleScoreData     [6][20]int64
+	WinMultipleTimesData     [7][20]int64
+	WinMultipleScoreData     [7][20]int64
 	WinMultipleSpinTimesData [20]int64
 
 	WinPercentileCount       [10][19001]int //0.0~1000.0用0.1為單位 1001.0~10000.0用1為單位
@@ -45,15 +52,54 @@ type DataRecorder struct {
 	TotalInTimes  int64
 	TotalOutTimes int64
 
-	SpecialGameWin            [4]int64
-	SpecialGameWinSquareSum   [4]int64
-	SpecialGameWinTimes       [4]int64
-	SpecialGameEnterTimes     [4]int64
-	SpecialGameRetriggerTimes [4]int64
-	SpecialGameTimes          [4]int64
-	SpecialGameMaxMulti       [4]float64
-	SpecialGameName           [4]string
-	SpecialGameMaxSpinTimes   int64
+	// Free Game 統計 (4種FG類型)
+	// 0: 一般FG, 1: 黃金FG, 2: 一般節節高, 3: 黃金節節高
+	SpecialGameWin          [4]int64
+	SpecialGameWinSquareSum [4]int64
+	SpecialGameWinTimes     [4]int64
+	SpecialGameEnterTimes   [4]int64
+	SpecialGameTimes        [4]int64
+	SpecialGameMaxMulti     [4]float64
+	SpecialGameName         [4]string
+	SpecialGameMaxSpinTimes int64
+
+	// Free Game 強弱組詳細統計 (4種FG × 2種強弱組)
+	// [fgType][group] - group: 0=Normal, 1=Super
+	SpecialGameWinByGroup        [4][2]int64 // 總贏分
+	SpecialGameEnterTimesByGroup [4][2]int64 // 進入次數
+	SpecialGameTimesByGroup      [4][2]int64 // 總手數
+	SpecialGameLineWin           [4]int64
+	SpecialGameScatterWin        [4]int64
+	SpecialGameLineWinByGroup    [4][2]int64
+	SpecialGameScatterWinByGroup [4][2]int64
+	SpecialGameMaxMultiByGroup   [4][2]float64
+	SpecialGameHitTimes          [4]int64
+	SpecialGameHitTimesByGroup   [4][2]int64
+
+	// 黃金節節高第一盤和第二盤分別統計 (2種強弱組 × 2盤)
+	// [group][board] - group: 0=Normal, 1=Super; board: 0=第一盤, 1=第二盤
+	GoldenTopUpWinByBoard              [2][2]int64 // 總贏分
+	GoldenTopUpEnterTimesByBoard       [2][2]int64 // 進入次數
+	GoldenTopUpTimesByBoard            [2][2]int64 // 總手數
+	GoldenTopUpGoldPlatesByBoard       [2][2]int64 // 金盤總數
+	GoldenTopUpGreenPlatesByBoard      [2][2]int64 // 綠盤總數
+	GoldenTopUpFullBoardTimesByBoard   [2][2]int64 // 滿盤次數
+	GoldenTopUpFullBoardSpinSumByBoard [2][2]int64 // 滿盤累計手數
+	TopUpFullBoardTimes                [4]int64    // 滿盤次數（按FG類型）
+	TopUpFullBoardSpinSum              [4]int64    // 滿盤累計手數（按FG類型）
+	TopUpFullBoardTimesByGroup         [4][2]int64 // 滿盤次數（按強弱組）
+	TopUpFullBoardSpinSumByGroup       [4][2]int64 // 滿盤累計手數（按強弱組）
+
+	// 節節高綠盤和金盤統計 (2種節節高類型)
+	// [fgType] - 2:一般節節高, 3:黃金節節高
+	TopUpGoldPlateCount  [4]int64 // 金盤總數
+	TopUpGreenPlateCount [4]int64 // 綠盤總數
+	// 按強弱組統計金盤和綠盤 [fgType][group] - group: 0:Normal, 1:Super
+	TopUpGoldPlateCountByGroup  [4][2]int64 // 金盤總數（按組）
+	TopUpGreenPlateCountByGroup [4][2]int64 // 綠盤總數（按組）
+
+	// 主遊戲進入免費遊戲時SC+WILD顆數統計 (6-15顆)
+	EnterFreeGameCountBySymbols [10]int64 // [6-15顆] 對應索引 [0-9]
 
 	// 0:mini 1:minor 2:major 3:grand 4:fortune
 	JackpotWin         [5]int64
@@ -72,24 +118,8 @@ type DataRecorder struct {
 	SymbolHitCount [32][4]int64 // [symbol_id][count-2] index 0 = x2, 1 = x3, 2 = x4, 3 = x5
 	SymbolHitWin   [32][4]int64
 
-	//reel_data正值元素統計 (FreeGame結束時)
-	ReelDataPositiveCount [16]int64 // 統計0~15個正值元素的次數
-
-	//FreeGame初始SC顆數統計 (進入FreeGame時)
-	InitialSCCount [16]int64 // 統計進入FreeGame時0~15個SC的次數
-
-	//FreeGame開始時滿輪數統計 (0~5條滿輪)
-	InitialFullReelCount [6]int64 // 統計FreeGame開始時0~5條滿輪的次數
-
-	//FreeGame結束時滿輪數統計 (0~5條滿輪)
-	FullReelCount [6]int64 // 統計0~5條滿輪的次數
-
 	//Wild殘留局數統計 (殘留局數 3,4,5,6,7,8,9,10)
 	WildReSpinCount [11]int64 // 統計wild殘留3~10局的次數，index 0-2不使用，index 3-10對應殘留3-10局
-
-	// Wild符號出現次數統計 (0:藍色, 1:紅色)
-	WildAppearanceCount      [2]int64 // 統計每手盤面出現紅色/藍色wild符號的次數
-	TotalWildAppearanceCount int64    // 統計總共出現wild符號的次數
 
 	// 新Wild出現頻率統計
 	NewWildAppearanceCount int64 // 統計盤面轉出新Wild的次數
@@ -98,52 +128,30 @@ type DataRecorder struct {
 	// MainGame Wild出現頻率統計（包含新轉出和殘留的wild）
 	MainGameWildAppearanceCount int64 // 統計MainGame中出現wild的次數
 	MainGameTotalSpinCount      int64 // 統計MainGame總轉動次數（用於計算頻率）
-
-	// Wild彩金統計 (0:藍色, 1:紅色)
-	WildJackpotTrigger     [2]int64   // Wild彩金觸發次數
-	WildJackpotWin         [2]int64   // Wild彩金總贏分
-	WildJackpotWinTimes    [2]int64   // Wild彩金獲獎次數
-	WildJackpotWinMaxMulti [2]float64 // Wild彩金最大倍數
-
-	// 流程觸發次數統計（用於頻率計算）
-	FlowTriggerCounts struct {
-		TotalJackpot int64 // 總彩金流程觸發次數
-		BlueJackpot  int64 // 藍色流程觸發次數
-		RedJackpot   int64 // 紅色流程觸發次數
-		RedDouble    int64 // 紅色Double流程觸發次數
-		RedUpgrade   int64 // 紅色Upgrade流程觸發次數
-	}
-
-	// Wild彩金各類型統計 (0:藍色, 1:紅色) [wildColor][jackpotType]
-	WildJackpotTypeWin         [2][5]int64 // Wild彩金各類型贏分
-	WildJackpotTypeWinTimes    [2][5]int64 // Wild彩金各類型獲獎次數
-	WildJackpotTypeWinMaxMulti [2][5]int64 // Wild彩金各類型最大倍數
-
-	// 紅色 Wild 流程細分（double / upgrade）
-	RedDoubleWin             int64
-	RedDoubleWinTimes        int64
-	RedDoubleMaxMulti        float64
-	RedDoubleTypeWin         [5]int64
-	RedDoubleTypeWinTimes    [5]int64
-	RedDoubleTypeWinMaxMulti [5]int64
-
-	RedUpgradeWin             int64
-	RedUpgradeWinTimes        int64
-	RedUpgradeMaxMulti        float64
-	RedUpgradeTypeWin         [5]int64
-	RedUpgradeTypeWinTimes    [5]int64
-	RedUpgradeTypeWinMaxMulti [5]int64
 }
 
 const (
-	MULTIPLE_RECORD_TYPE_TOTAL = 0
-	MULTIPLE_RECORD_TYPE_MAIN  = 1
-	MULTIPLE_RECORD_TYPE_FREE  = 2
+	FG_TYPE_NORMAL       = 0
+	FG_TYPE_GOLDEN       = 1
+	FG_TYPE_NORMAL_TOPUP = 2
+	FG_TYPE_GOLDEN_TOPUP = 3
 
-	PERCENTILE_RECORD_TYPE_TOTAL  = 0
-	PERCENTILE_RECORD_TYPE_MAIN   = 1
-	PERCENTILE_RECORD_TYPE_FREE   = 2
-	PERCENTILE_RECORD_TYPE_F_Spin = 3
+	MULTIPLE_RECORD_TYPE_TOTAL        = 0
+	MULTIPLE_RECORD_TYPE_MAIN         = 1
+	MULTIPLE_RECORD_TYPE_FREE         = 2
+	MULTIPLE_RECORD_TYPE_NORMAL_FG    = 3
+	MULTIPLE_RECORD_TYPE_GOLDEN_FG    = 4
+	MULTIPLE_RECORD_TYPE_NORMAL_TOPUP = 5
+	MULTIPLE_RECORD_TYPE_GOLDEN_TOPUP = 6
+
+	PERCENTILE_RECORD_TYPE_TOTAL             = 0
+	PERCENTILE_RECORD_TYPE_MAIN              = 1
+	PERCENTILE_RECORD_TYPE_FREE              = 2
+	PERCENTILE_RECORD_TYPE_F_Spin            = 3
+	PERCENTILE_RECORD_TYPE_FREE_NORMAL_FG    = 4
+	PERCENTILE_RECORD_TYPE_FREE_GOLDEN_FG    = 5
+	PERCENTILE_RECORD_TYPE_FREE_NORMAL_TOPUP = 6
+	PERCENTILE_RECORD_TYPE_FREE_GOLDEN_TOPUP = 7
 
 	// 最大Symbol ID，用於優化資料結構
 	MAX_SYMBOL_ID = 30
@@ -154,6 +162,7 @@ func NewDataRecorder(playInfo *play_data.PlayInfo, round int, odds_version strin
 		OddsVersion:        odds_version,
 		printRound:         round,
 		SingleTotalBet:     playInfo.TotalBet,
+		SingleLineBet:      playInfo.LineBet,
 		TotalTimes:         0,
 		TotalWin:           0,
 		ReelSetTotalWin:    [11]int64{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
@@ -166,7 +175,8 @@ func NewDataRecorder(playInfo *play_data.PlayInfo, round int, odds_version strin
 		WinMultipleRange:   [20]int64{0, 0, 1, 5, 10, 25, 50, 75, 100, 150, 200, 300, 500, 800, 1000, 2000, 5000, 10000, 20000, 50000},
 		// WinMultipleRange: [20]int64{0, 0, 125, 250, 375, 500, 625, 750, 875, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000, 10000, 20000, 50000},//大祕寶play bonus
 		// WinMultipleRange: [20]int64{0, 0, 25, 50, 75, 100, 125, 150, 175, 200, 250, 300, 400, 500, 800, 1000, 2000, 5000, 10000, 50000}, //一班bonus
-		WinMultipleTimesData: [6][20]int64{
+		WinMultipleTimesData: [7][20]int64{
+			{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 			{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 			{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 			{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
@@ -174,7 +184,8 @@ func NewDataRecorder(playInfo *play_data.PlayInfo, round int, odds_version strin
 			{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 			{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 		},
-		WinMultipleScoreData: [6][20]int64{
+		WinMultipleScoreData: [7][20]int64{
+			{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 			{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 			{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 			{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
@@ -189,17 +200,40 @@ func NewDataRecorder(playInfo *play_data.PlayInfo, round int, odds_version strin
 		TotalInTimes:  0,
 		TotalOutTimes: 0,
 
-		SpecialGameWin:            [4]int64{0, 0, 0, 0},
-		SpecialGameWinTimes:       [4]int64{0, 0, 0, 0},
-		SpecialGameEnterTimes:     [4]int64{0, 0, 0, 0},
-		SpecialGameRetriggerTimes: [4]int64{0, 0, 0, 0},
-		SpecialGameTimes:          [4]int64{0, 0, 0, 0},
-		SpecialGameMaxMulti:       [4]float64{0, 0, 0, 0},
+		SpecialGameWin:                     [4]int64{0, 0, 0, 0},
+		SpecialGameWinTimes:                [4]int64{0, 0, 0, 0},
+		SpecialGameEnterTimes:              [4]int64{0, 0, 0, 0},
+		SpecialGameTimes:                   [4]int64{0, 0, 0, 0},
+		SpecialGameMaxMulti:                [4]float64{0, 0, 0, 0},
+		SpecialGameWinByGroup:              [4][2]int64{{0, 0}, {0, 0}, {0, 0}, {0, 0}},
+		SpecialGameEnterTimesByGroup:       [4][2]int64{{0, 0}, {0, 0}, {0, 0}, {0, 0}},
+		SpecialGameTimesByGroup:            [4][2]int64{{0, 0}, {0, 0}, {0, 0}, {0, 0}},
+		SpecialGameLineWin:                 [4]int64{0, 0, 0, 0},
+		SpecialGameScatterWin:              [4]int64{0, 0, 0, 0},
+		SpecialGameLineWinByGroup:          [4][2]int64{{0, 0}, {0, 0}, {0, 0}, {0, 0}},
+		SpecialGameScatterWinByGroup:       [4][2]int64{{0, 0}, {0, 0}, {0, 0}, {0, 0}},
+		SpecialGameMaxMultiByGroup:         [4][2]float64{{0, 0}, {0, 0}, {0, 0}, {0, 0}},
+		GoldenTopUpWinByBoard:              [2][2]int64{{0, 0}, {0, 0}},
+		GoldenTopUpEnterTimesByBoard:       [2][2]int64{{0, 0}, {0, 0}},
+		GoldenTopUpTimesByBoard:            [2][2]int64{{0, 0}, {0, 0}},
+		GoldenTopUpGoldPlatesByBoard:       [2][2]int64{{0, 0}, {0, 0}},
+		GoldenTopUpGreenPlatesByBoard:      [2][2]int64{{0, 0}, {0, 0}},
+		GoldenTopUpFullBoardTimesByBoard:   [2][2]int64{{0, 0}, {0, 0}},
+		GoldenTopUpFullBoardSpinSumByBoard: [2][2]int64{{0, 0}, {0, 0}},
+		TopUpGoldPlateCount:                [4]int64{0, 0, 0, 0},
+		TopUpGreenPlateCount:               [4]int64{0, 0, 0, 0},
+		TopUpGoldPlateCountByGroup:         [4][2]int64{{0, 0}, {0, 0}, {0, 0}, {0, 0}},
+		TopUpGreenPlateCountByGroup:        [4][2]int64{{0, 0}, {0, 0}, {0, 0}, {0, 0}},
+		TopUpFullBoardTimes:                [4]int64{0, 0, 0, 0},
+		TopUpFullBoardSpinSum:              [4]int64{0, 0, 0, 0},
+		TopUpFullBoardTimesByGroup:         [4][2]int64{{0, 0}, {0, 0}, {0, 0}, {0, 0}},
+		TopUpFullBoardSpinSumByGroup:       [4][2]int64{{0, 0}, {0, 0}, {0, 0}, {0, 0}},
+		EnterFreeGameCountBySymbols:        [10]int64{0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 		SpecialGameName: [4]string{
-			"Ultra",
-			"Super",
-			"Normal",
-			"Weak",
+			"一般FG",
+			"黃金FG",
+			"一般節節高",
+			"黃金節節高",
 		},
 		SpecialGameMaxSpinTimes: 0,
 
@@ -280,11 +314,7 @@ func NewDataRecorder(playInfo *play_data.PlayInfo, round int, odds_version strin
 			{0, 0, 0, 0},
 		},
 
-		ReelDataPositiveCount: [16]int64{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-		InitialSCCount:        [16]int64{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-		InitialFullReelCount:  [6]int64{0, 0, 0, 0, 0, 0},
-		FullReelCount:         [6]int64{0, 0, 0, 0, 0, 0},
-		WildReSpinCount:       [11]int64{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		WildReSpinCount: [11]int64{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 
 		// 初始化新Wild出現頻率統計
 		NewWildAppearanceCount: 0,
@@ -294,25 +324,8 @@ func NewDataRecorder(playInfo *play_data.PlayInfo, round int, odds_version strin
 		MainGameWildAppearanceCount: 0,
 		MainGameTotalSpinCount:      0,
 
-		// 初始化Wild彩金統計
-		WildJackpotTrigger:     [2]int64{0, 0},
-		WildJackpotWin:         [2]int64{0, 0},
-		WildJackpotWinTimes:    [2]int64{0, 0},
-		WildJackpotWinMaxMulti: [2]float64{0, 0},
-
-		// 初始化流程觸發次數統計
-		FlowTriggerCounts: struct {
-			TotalJackpot int64
-			BlueJackpot  int64
-			RedJackpot   int64
-			RedDouble    int64
-			RedUpgrade   int64
-		}{0, 0, 0, 0, 0},
-
-		// 初始化Wild彩金各類型統計
-		WildJackpotTypeWin:         [2][5]int64{{0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}},
-		WildJackpotTypeWinTimes:    [2][5]int64{{0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}},
-		WildJackpotTypeWinMaxMulti: [2][5]int64{{0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}},
+		// 初始化腳本記錄器（預設記錄更多手數，可根據需要調整）
+		ScriptRecorder: NewScriptRecorder(defaultScriptRecordCount, "金樹報喜", odds_version),
 	}
 }
 
@@ -375,10 +388,6 @@ func (r *DataRecorder) SpecialGameAddEnterTime(specialGameID int) {
 	r.SpecialGameEnterTimes[specialGameID]++
 }
 
-func (r *DataRecorder) SpecialGameAddRetriggerTime(specialGameID int) {
-	r.SpecialGameRetriggerTimes[specialGameID]++
-}
-
 func (r *DataRecorder) SpecialGameAddSpinTime(specialGameID int, spinTime int) {
 	r.SpecialGameTimes[specialGameID] += int64(spinTime)
 }
@@ -414,6 +423,112 @@ func (r *DataRecorder) SpecialGameAddRecordWin(specialGameID int, win int64) {
 
 	if r.SpecialGameMaxMulti[specialGameID] < WinMultiple {
 		r.SpecialGameMaxMulti[specialGameID] = WinMultiple
+	}
+}
+
+// SpecialGameAddRecordWinByGroup 記錄指定FG類型和強弱組的統計數據
+func (r *DataRecorder) SpecialGameAddRecordWinByGroup(specialGameID int, group int, win int64) {
+	r.SpecialGameWinByGroup[specialGameID][group] += win
+}
+
+// SpecialGameAddEnterTimeByGroup 記錄指定FG類型和強弱組的進入次數
+func (r *DataRecorder) SpecialGameAddEnterTimeByGroup(specialGameID int, group int) {
+	r.SpecialGameEnterTimesByGroup[specialGameID][group]++
+}
+
+// SpecialGameAddSpinTimeByGroup 記錄指定FG類型和強弱組的手數
+func (r *DataRecorder) SpecialGameAddSpinTimeByGroup(specialGameID int, group int, spinTime int) {
+	r.SpecialGameTimesByGroup[specialGameID][group] += int64(spinTime)
+}
+
+func (r *DataRecorder) SpecialGameAddLineScatterWin(specialGameID int, group int, lineWin int64, scatterWin int64) {
+	r.SpecialGameLineWin[specialGameID] += lineWin
+	r.SpecialGameScatterWin[specialGameID] += scatterWin
+	if group >= 0 && group < len(r.SpecialGameLineWinByGroup[specialGameID]) {
+		r.SpecialGameLineWinByGroup[specialGameID][group] += lineWin
+		r.SpecialGameScatterWinByGroup[specialGameID][group] += scatterWin
+	}
+}
+
+func (r *DataRecorder) SpecialGameUpdateGroupMaxMulti(specialGameID int, group int, win int64) {
+	if group < 0 || group >= len(r.SpecialGameMaxMultiByGroup[specialGameID]) {
+		return
+	}
+	winMultiple := float64(win) / float64(r.SingleTotalBet)
+	if r.SpecialGameMaxMultiByGroup[specialGameID][group] < winMultiple {
+		r.SpecialGameMaxMultiByGroup[specialGameID][group] = winMultiple
+	}
+}
+
+func (r *DataRecorder) SpecialGameAddHit(specialGameID int, group int) {
+	r.SpecialGameHitTimes[specialGameID]++
+	if group >= 0 && group < len(r.SpecialGameHitTimesByGroup[specialGameID]) {
+		r.SpecialGameHitTimesByGroup[specialGameID][group]++
+	}
+}
+
+// GoldenTopUpAddRecordWinByBoard 記錄黃金節節高指定強弱組和盤數的贏分
+func (r *DataRecorder) GoldenTopUpAddRecordWinByBoard(group int, boardNum int, win int64) {
+	boardIndex := boardNum - 1 // boardNum: 1=第一盤, 2=第二盤 -> index: 0, 1
+	r.GoldenTopUpWinByBoard[group][boardIndex] += win
+}
+
+// GoldenTopUpAddEnterTimeByBoard 記錄黃金節節高指定強弱組和盤數的進入次數
+func (r *DataRecorder) GoldenTopUpAddEnterTimeByBoard(group int, boardNum int) {
+	boardIndex := boardNum - 1 // boardNum: 1=第一盤, 2=第二盤 -> index: 0, 1
+	r.GoldenTopUpEnterTimesByBoard[group][boardIndex]++
+}
+
+// GoldenTopUpAddSpinTimeByBoard 記錄黃金節節高指定強弱組和盤數的手數
+func (r *DataRecorder) GoldenTopUpAddSpinTimeByBoard(group int, boardNum int, spinTime int) {
+	boardIndex := boardNum - 1 // boardNum: 1=第一盤, 2=第二盤 -> index: 0, 1
+	r.GoldenTopUpTimesByBoard[group][boardIndex] += int64(spinTime)
+}
+
+// GoldenTopUpAddPlateCountByBoard 記錄黃金節節高指定強弱組和盤數的金盤和綠盤數量
+func (r *DataRecorder) GoldenTopUpAddPlateCountByBoard(group int, boardNum int, goldPlateCount int, greenPlateCount int) {
+	boardIndex := boardNum - 1 // boardNum: 1=第一盤, 2=第二盤 -> index: 0, 1
+	r.GoldenTopUpGoldPlatesByBoard[group][boardIndex] += int64(goldPlateCount)
+	r.GoldenTopUpGreenPlatesByBoard[group][boardIndex] += int64(greenPlateCount)
+}
+
+// TopUpAddPlateCount 記錄節節高轉出的金盤和綠盤數量
+func (r *DataRecorder) TopUpAddPlateCount(fgType int, group int, goldPlateCount int, greenPlateCount int) {
+	r.TopUpGoldPlateCount[fgType] += int64(goldPlateCount)
+	r.TopUpGreenPlateCount[fgType] += int64(greenPlateCount)
+	r.TopUpGoldPlateCountByGroup[fgType][group] += int64(goldPlateCount)
+	r.TopUpGreenPlateCountByGroup[fgType][group] += int64(greenPlateCount)
+}
+
+func (r *DataRecorder) TopUpAddFullBoard(fgType int, group int, spins int) {
+	if fgType < 0 || fgType >= len(r.TopUpFullBoardTimes) {
+		return
+	}
+	r.TopUpFullBoardTimes[fgType]++
+	r.TopUpFullBoardSpinSum[fgType] += int64(spins)
+	if group >= 0 && group < 2 {
+		r.TopUpFullBoardTimesByGroup[fgType][group]++
+		r.TopUpFullBoardSpinSumByGroup[fgType][group] += int64(spins)
+	}
+}
+
+func (r *DataRecorder) GoldenTopUpAddFullBoardByBoard(group int, boardNum int, spins int) {
+	boardIndex := 0
+	if boardNum == 2 {
+		boardIndex = 1
+	}
+	if group < 0 || group >= 2 {
+		return
+	}
+	r.GoldenTopUpFullBoardTimesByBoard[group][boardIndex]++
+	r.GoldenTopUpFullBoardSpinSumByBoard[group][boardIndex] += int64(spins)
+}
+
+// RecordEnterFreeGameSymbolCount 記錄進入免費遊戲時的SC+WILD顆數 (6-15顆)
+func (r *DataRecorder) RecordEnterFreeGameSymbolCount(count int) {
+	if count >= 6 && count <= 15 {
+		index := count - 6 // 6顆對應索引0, 15顆對應索引9
+		r.EnterFreeGameCountBySymbols[index]++
 	}
 }
 
@@ -599,93 +714,28 @@ func (r *DataRecorder) RecordSymbolHitDetail(symbol int, count int, win int64) {
 	r.SymbolHitWin[symbol] = winArr
 }
 
+// 以下函數為舊FG系統使用，新系統不需要，已註解
+/*
 // RecordReelDataPositiveCount 記錄FreeGame結束時reel_data中正值元素的數量
 func (r *DataRecorder) RecordReelDataPositiveCount(reel_data [][]int) {
-	positiveCount := 0
-
-	// 計算reel_data中>0的元素數量
-	for i := 0; i < len(reel_data); i++ {
-		for j := 0; j < len(reel_data[i]); j++ {
-			if reel_data[i][j] > 0 {
-				positiveCount++
-			}
-		}
-	}
-
-	// 將統計結果記錄到對應的範圍中 (最多記錄0-15，超過15的歸到15)
-	if positiveCount > 15 {
-		positiveCount = 15
-	}
-	r.ReelDataPositiveCount[positiveCount]++
+	...
 }
 
 // RecordInitialSCCount 記錄進入FreeGame時的初始SC顆數
 func (r *DataRecorder) RecordInitialSCCount(scorePlace [][]int) {
-	scCount := 0
-
-	// 計算scorePlace中>0的元素數量（初始SC顆數）
-	for i := 0; i < len(scorePlace); i++ {
-		for j := 0; j < len(scorePlace[i]); j++ {
-			if scorePlace[i][j] > 0 {
-				scCount++
-			}
-		}
-	}
-
-	// 將統計結果記錄到對應的範圍中 (最多記錄0-15，超過15的歸到15)
-	if scCount > 15 {
-		scCount = 15
-	}
-	r.InitialSCCount[scCount]++
+	...
 }
 
 // RecordInitialFullReelCount 記錄FreeGame開始時的滿輪數量
 func (r *DataRecorder) RecordInitialFullReelCount(scorePlace [][]int) {
-	fullReelCount := 0
-
-	// 計算有多少條滿輪（每條轉輪的所有位置都>0）
-	for i := 0; i < len(scorePlace); i++ {
-		allPositive := true
-		for j := 0; j < len(scorePlace[i]); j++ {
-			if scorePlace[i][j] <= 0 {
-				allPositive = false
-				break
-			}
-		}
-		if allPositive {
-			fullReelCount++
-		}
-	}
-
-	// 記錄到對應的範圍中 (0~5條滿輪)
-	if fullReelCount <= 5 {
-		r.InitialFullReelCount[fullReelCount]++
-	}
+	...
 }
 
 // RecordFullReelCount 記錄FreeGame結束時的滿輪數量
 func (r *DataRecorder) RecordFullReelCount(reel_data [][]int) {
-	fullReelCount := 0
-
-	// 計算有多少條滿輪（每條轉輪的所有位置都>0）
-	for i := 0; i < len(reel_data); i++ {
-		allPositive := true
-		for j := 0; j < len(reel_data[i]); j++ {
-			if reel_data[i][j] <= 0 {
-				allPositive = false
-				break
-			}
-		}
-		if allPositive {
-			fullReelCount++
-		}
-	}
-
-	// 記錄到對應的範圍中 (0~5條滿輪)
-	if fullReelCount <= 5 {
-		r.FullReelCount[fullReelCount]++
-	}
+	...
 }
+*/
 
 // RecordWildReSpinCount 記錄Wild殘留的局數
 func (r *DataRecorder) RecordWildReSpinCount(wildReSpinCount int) {
@@ -697,97 +747,6 @@ func (r *DataRecorder) RecordWildReSpinCount(wildReSpinCount int) {
 
 // RecordWildJackpotTrigger 僅在實際領取到彩金時記錄觸發次數
 // wildColor: 0 藍色, 1 紅色
-func (r *DataRecorder) RecordWildJackpotTrigger(wildColor int) {
-	if wildColor < 0 || wildColor > 1 {
-		return
-	}
-	r.WildJackpotTrigger[wildColor]++
-}
-
-// RecordWildJackpotAward 記錄Wild彩金領取資訊（僅在實際領取時呼叫）
-// wildColor: 0 藍色, 1 紅色; jackpotIndex: 0~4
-func (r *DataRecorder) RecordWildJackpotAward(wildColor int, jackpotIndex int, amount int64) {
-	if wildColor < 0 || wildColor > 1 {
-		return
-	}
-	if jackpotIndex < 0 || jackpotIndex >= len(r.JackpotWin) {
-		return
-	}
-
-	// 顏色彙總
-	r.WildJackpotWin[wildColor] += amount
-	r.WildJackpotWinTimes[wildColor]++
-
-	// 顏色最大倍數
-	multi := float64(amount) / float64(r.SingleTotalBet)
-	if r.WildJackpotWinMaxMulti[wildColor] < multi {
-		r.WildJackpotWinMaxMulti[wildColor] = multi
-	}
-
-	// 類型彙總
-	r.WildJackpotTypeWin[wildColor][jackpotIndex] += amount
-	r.WildJackpotTypeWinTimes[wildColor][jackpotIndex]++
-
-	// 類型最大倍數（以整數倍數記錄）
-	imulti := int64(multi)
-	if r.WildJackpotTypeWinMaxMulti[wildColor][jackpotIndex] < imulti {
-		r.WildJackpotTypeWinMaxMulti[wildColor][jackpotIndex] = imulti
-	}
-}
-
-// RecordRedDoubleJackpotAward 記錄紅色（double流程）彩金領取資訊
-func (r *DataRecorder) RecordRedDoubleJackpotAward(jackpotIndex int, amount int64) {
-	r.RedDoubleWin += amount
-	r.RedDoubleWinTimes++
-	multi := float64(amount) / float64(r.SingleTotalBet)
-	if r.RedDoubleMaxMulti < multi {
-		r.RedDoubleMaxMulti = multi
-	}
-	if jackpotIndex >= 0 && jackpotIndex < 5 {
-		r.RedDoubleTypeWin[jackpotIndex] += amount
-		r.RedDoubleTypeWinTimes[jackpotIndex]++
-		imulti := int64(multi)
-		if r.RedDoubleTypeWinMaxMulti[jackpotIndex] < imulti {
-			r.RedDoubleTypeWinMaxMulti[jackpotIndex] = imulti
-		}
-	}
-}
-
-// RecordWildAppearance 記錄每手盤面出現的wild符號顏色
-// wildColor: 0 藍色, 1 紅色
-func (r *DataRecorder) RecordWildAppearance(wildColor int) {
-	if wildColor >= 0 && wildColor <= 1 {
-		r.WildAppearanceCount[wildColor]++
-		r.TotalWildAppearanceCount++
-	}
-}
-
-// RecordFlowTrigger 記錄流程觸發次數
-func (r *DataRecorder) RecordFlowTrigger(flowType string) {
-	switch flowType {
-	case "TotalJackpot":
-		r.FlowTriggerCounts.TotalJackpot++
-	case "BlueJackpot":
-		r.FlowTriggerCounts.BlueJackpot++
-	case "RedJackpot":
-		r.FlowTriggerCounts.RedJackpot++
-	case "RedDouble":
-		r.FlowTriggerCounts.RedDouble++
-	case "RedUpgrade":
-		r.FlowTriggerCounts.RedUpgrade++
-	}
-}
-
-// GetWildAppearanceRatio 獲取wild符號出現比例
-func (r *DataRecorder) GetWildAppearanceRatio() (float64, float64) {
-	if r.TotalWildAppearanceCount == 0 {
-		return 0.0, 0.0
-	}
-	blueRatio := float64(r.WildAppearanceCount[0]) / float64(r.TotalWildAppearanceCount)
-	redRatio := float64(r.WildAppearanceCount[1]) / float64(r.TotalWildAppearanceCount)
-	return blueRatio, redRatio
-}
-
 // RecordNewWildAppearance 記錄盤面轉出新Wild的情況
 func (r *DataRecorder) RecordNewWildAppearance(hasNewWild bool) {
 	r.TotalSpinCount++
@@ -830,24 +789,6 @@ func (r *DataRecorder) GetMainGameWildFrequency() float64 {
 func (r *DataRecorder) GetMainGameWildFrequencyInfo() (int64, int64, float64) {
 	frequency := r.GetMainGameWildFrequency()
 	return r.MainGameWildAppearanceCount, r.MainGameTotalSpinCount, frequency
-}
-
-// RecordRedUpgradeJackpotAward 記錄紅色（upgrade流程）彩金領取資訊
-func (r *DataRecorder) RecordRedUpgradeJackpotAward(jackpotIndex int, amount int64) {
-	r.RedUpgradeWin += amount
-	r.RedUpgradeWinTimes++
-	multi := float64(amount) / float64(r.SingleTotalBet)
-	if r.RedUpgradeMaxMulti < multi {
-		r.RedUpgradeMaxMulti = multi
-	}
-	if jackpotIndex >= 0 && jackpotIndex < 5 {
-		r.RedUpgradeTypeWin[jackpotIndex] += amount
-		r.RedUpgradeTypeWinTimes[jackpotIndex]++
-		imulti := int64(multi)
-		if r.RedUpgradeTypeWinMaxMulti[jackpotIndex] < imulti {
-			r.RedUpgradeTypeWinMaxMulti[jackpotIndex] = imulti
-		}
-	}
 }
 
 func (r *DataRecorder) PrintRecord() {
@@ -902,9 +843,6 @@ func (r *DataRecorder) PrintRecord() {
 				jpMax = r.JackpotWinMaxMulti[i]
 			}
 		}
-		if r.FlowTriggerCounts.TotalJackpot > 0 {
-			jpFreq = float64(r.TotalTimes) / float64(r.FlowTriggerCounts.TotalJackpot)
-		}
 		if jpTimes > 0 {
 			jpMulti = float64(jpWinSum) / float64(jpTimes) / float64(r.SingleTotalBet)
 		}
@@ -921,49 +859,449 @@ func (r *DataRecorder) PrintRecord() {
 	}
 
 	// SpecialGame
+	// Total選擇其中一組加總：
+	// 1. FG組：一般FG(0) + 黃金FG(1)
+	// 2. 節節高組：一般節節高(2) + 黃金節節高(3)
+	// 優先選擇節節高組，如果節節高組沒有數據則選擇FG組
+
+	// 計算節節高組（一般節節高 + 黃金節節高）
+	var TopUpTotalWin int64 = 0
+	var TopUpTotalEnterTimes int64 = 0
+	var TopUpTotalMaxMulti float64 = 0
+	var TopUpTotalSpinTimes int64 = 0
+	for specialGameID := 2; specialGameID < 4; specialGameID++ {
+		TopUpTotalWin += r.SpecialGameWin[specialGameID]
+		TopUpTotalEnterTimes += r.SpecialGameEnterTimes[specialGameID]
+		if r.SpecialGameMaxMulti[specialGameID] > TopUpTotalMaxMulti {
+			TopUpTotalMaxMulti = r.SpecialGameMaxMulti[specialGameID]
+		}
+		TopUpTotalSpinTimes += r.SpecialGameTimes[specialGameID]
+	}
+
+	// 計算FG組（一般FG + 黃金FG）
+	var FGTotalWin int64 = 0
+	var FGTotalEnterTimes int64 = 0
+	var FGTotalMaxMulti float64 = 0
+	var FGTotalSpinTimes int64 = 0
+	for specialGameID := 0; specialGameID < 2; specialGameID++ {
+		FGTotalWin += r.SpecialGameWin[specialGameID]
+		FGTotalEnterTimes += r.SpecialGameEnterTimes[specialGameID]
+		if r.SpecialGameMaxMulti[specialGameID] > FGTotalMaxMulti {
+			FGTotalMaxMulti = r.SpecialGameMaxMulti[specialGameID]
+		}
+		FGTotalSpinTimes += r.SpecialGameTimes[specialGameID]
+	}
+
+	// 選擇顯示哪一組的Total（優先節節高組）
 	var SpecialGameTotalWin int64 = 0
 	var SpecialGameTotalEnterTimes int64 = 0
 	var SpecialGameTotalMaxMulti float64 = 0
 	var SpecialGameTotalSpinTimes int64 = 0
-	var SpecialGameTotalRetriggerTimes int64 = 0
-	for specialGameID := 0; specialGameID < 4; specialGameID++ {
-		SpecialGameTotalWin += r.SpecialGameWin[specialGameID]
-		SpecialGameTotalEnterTimes += r.SpecialGameEnterTimes[specialGameID]
-		if r.SpecialGameMaxMulti[specialGameID] > SpecialGameTotalMaxMulti {
-			SpecialGameTotalMaxMulti = r.SpecialGameMaxMulti[specialGameID]
-		}
-		SpecialGameTotalSpinTimes += r.SpecialGameTimes[specialGameID]
-		SpecialGameTotalRetriggerTimes += r.SpecialGameRetriggerTimes[specialGameID]
+	var totalLabel string = "SpecialGameTotal"
+
+	if TopUpTotalEnterTimes > 0 {
+		// 節節高組有數據，顯示節節高組
+		SpecialGameTotalWin = TopUpTotalWin
+		SpecialGameTotalEnterTimes = TopUpTotalEnterTimes
+		SpecialGameTotalMaxMulti = TopUpTotalMaxMulti
+		SpecialGameTotalSpinTimes = TopUpTotalSpinTimes
+		totalLabel = "節節高Total"
+	} else if FGTotalEnterTimes > 0 {
+		// 節節高組沒有數據，顯示FG組
+		SpecialGameTotalWin = FGTotalWin
+		SpecialGameTotalEnterTimes = FGTotalEnterTimes
+		SpecialGameTotalMaxMulti = FGTotalMaxMulti
+		SpecialGameTotalSpinTimes = FGTotalSpinTimes
+		totalLabel = "FGTotal"
 	}
 
-	builder.WriteString(fmt.Sprintf("%20s - %9.4f%% %9s %10.2f %9.2f  %9.2f %9.2f%% %9.2f\n",
-		"SpecialGameTotal",
-		float64(100*SpecialGameTotalWin)/float64(totalBet),
-		"-",
-		float64(r.TotalTimes)/float64(SpecialGameTotalEnterTimes),
-		float64(SpecialGameTotalWin)/float64(SpecialGameTotalEnterTimes)/float64(r.SingleTotalBet),
-		float64(SpecialGameTotalSpinTimes)/float64(SpecialGameTotalEnterTimes),
-		float64(100*SpecialGameTotalRetriggerTimes)/float64(SpecialGameTotalEnterTimes),
-		float64(SpecialGameTotalMaxMulti),
-	))
+	if SpecialGameTotalEnterTimes > 0 {
+		builder.WriteString(fmt.Sprintf("%20s - %9.4f%% %9s %10.2f %9.2f  %9.2f %9.2f\n",
+			totalLabel,
+			float64(100*SpecialGameTotalWin)/float64(totalBet),
+			"-",
+			float64(r.TotalTimes)/float64(SpecialGameTotalEnterTimes),
+			float64(SpecialGameTotalWin)/float64(SpecialGameTotalEnterTimes)/float64(r.SingleTotalBet),
+			float64(SpecialGameTotalSpinTimes)/float64(SpecialGameTotalEnterTimes),
+			float64(SpecialGameTotalMaxMulti),
+		))
+	}
 
+	// 顯示所有4種FG的個別統計
 	for specialGameID := 0; specialGameID < 4; specialGameID++ {
 		if r.SpecialGameEnterTimes[specialGameID] == 0 {
 			continue
 		}
-		builder.WriteString(fmt.Sprintf("%20s - %9.4f%% %9s %10.2f %9.2f %10.2f %9.2f%% %9.2f\n",
+		builder.WriteString(fmt.Sprintf("%20s - %9.4f%% %9s %10.2f %9.2f %10.2f %9.2s %9.2f\n",
 			r.SpecialGameName[specialGameID],
 			float64(100*r.SpecialGameWin[specialGameID])/float64(totalBet),
 			"-",
 			float64(r.TotalTimes)/float64(r.SpecialGameEnterTimes[specialGameID]),
 			float64(r.SpecialGameWin[specialGameID])/float64(r.SpecialGameEnterTimes[specialGameID])/float64(r.SingleTotalBet),
 			float64(r.SpecialGameTimes[specialGameID])/float64(r.SpecialGameEnterTimes[specialGameID]),
-			float64(100*r.SpecialGameRetriggerTimes[specialGameID])/float64(r.SpecialGameEnterTimes[specialGameID]),
+			"-",
 			float64(r.SpecialGameMaxMulti[specialGameID]),
 		))
 	}
-
 	builder.WriteString(fmt.Sprintf("%20s - %9.4f%% %62.2f\n", "Total", float64(100*r.TotalWin)/float64(totalBet), float64(r.MaxWinMultiple)))
+
+	// 主遊戲進入免費遊戲時SC+WILD顆數比例統計
+	builder.WriteString("********** 進入免費遊戲時SC+WILD顆數比例 **********\n")
+	totalEnterFreeGameCount := int64(0)
+	for i := 0; i < 10; i++ {
+		totalEnterFreeGameCount += r.EnterFreeGameCountBySymbols[i]
+	}
+	if totalEnterFreeGameCount > 0 {
+		builder.WriteString(fmt.Sprintf("%10s - %10s\n", "顆數", "比例"))
+		for i := 0; i < 10; i++ {
+			count := r.EnterFreeGameCountBySymbols[i]
+			if count > 0 {
+				percentage := float64(100*count) / float64(totalEnterFreeGameCount)
+				builder.WriteString(fmt.Sprintf("%10d - %9.2f%%\n", i+6, percentage))
+			}
+		}
+		builder.WriteString(fmt.Sprintf("%10s - %10d\n", "總計", totalEnterFreeGameCount))
+	}
+
+	// Free Game 強弱組詳細統計
+	builder.WriteString("********** Free Game 強弱組詳細統計 **********\n")
+	groupNames := [2]string{"Normal", "Super"}
+	for specialGameID := 0; specialGameID < 4; specialGameID++ {
+		// 檢查該FG類型是否有任何數據
+		hasAnyData := false
+		for group := 0; group < 2; group++ {
+			if r.SpecialGameEnterTimesByGroup[specialGameID][group] > 0 {
+				hasAnyData = true
+				break
+			}
+		}
+		if !hasAnyData {
+			continue
+		}
+
+		builder.WriteString(fmt.Sprintf("\n【%s】\n", r.SpecialGameName[specialGameID]))
+
+		// 黃金節節高需要分別顯示第一盤、第二盤和全部
+		if specialGameID == 3 { // FG_TYPE_GOLDEN_TOPUP
+			// 第一盤和第二盤
+			boardNames := [2]string{"第一盤", "第二盤"}
+			for boardIndex := 0; boardIndex < 2; boardIndex++ {
+				hasData := false
+				for group := 0; group < 2; group++ {
+					if r.GoldenTopUpEnterTimesByBoard[group][boardIndex] > 0 {
+						hasData = true
+						break
+					}
+				}
+				if !hasData {
+					continue
+				}
+
+				builder.WriteString(fmt.Sprintf("\n  %s:\n", boardNames[boardIndex]))
+				builder.WriteString(fmt.Sprintf("%10s - %9s %9s %9s %9s %9s %9s %9s %10s %9s\n",
+					"Group",
+					"RTP",
+					"均倍",
+					"頻率",
+					"平均手數",
+					"滿盤間隔",
+					"平均金盤",
+					"平均綠盤",
+					"滿盤次數",
+					"進入次數",
+				))
+
+				for group := 0; group < 2; group++ {
+					enterTimes := r.GoldenTopUpEnterTimesByBoard[group][boardIndex]
+					if enterTimes == 0 {
+						continue
+					}
+					win := r.GoldenTopUpWinByBoard[group][boardIndex]
+					spinTimes := r.GoldenTopUpTimesByBoard[group][boardIndex]
+					goldPlates := r.GoldenTopUpGoldPlatesByBoard[group][boardIndex]
+					greenPlates := r.GoldenTopUpGreenPlatesByBoard[group][boardIndex]
+					fullBoardTimes := r.GoldenTopUpFullBoardTimesByBoard[group][boardIndex]
+
+					rtp := float64(100*win) / float64(totalBet)
+					avgMulti := float64(win) / float64(enterTimes) / float64(r.SingleTotalBet)
+					freq := float64(r.TotalTimes) / float64(enterTimes)
+					avgSpin := float64(spinTimes) / float64(enterTimes)
+					avgGoldPlates := float64(goldPlates) / float64(enterTimes)
+					avgGreenPlates := float64(greenPlates) / float64(enterTimes)
+					avgFullBoard := 0.0
+					if fullBoardTimes > 0 {
+						avgFullBoard = float64(r.TotalTimes) / float64(fullBoardTimes)
+					}
+
+					builder.WriteString(fmt.Sprintf("%10s - %9.4f%% %10.2f %10.2f %10.2f %10.2f %10.2f %10.2f %10d %10d\n",
+						groupNames[group],
+						rtp,
+						avgMulti,
+						freq,
+						avgSpin,
+						avgFullBoard,
+						avgGoldPlates,
+						avgGreenPlates,
+						fullBoardTimes,
+						enterTimes,
+					))
+				}
+			}
+
+			// 全部統計（不分強弱組，只顯示合計）
+			totalEnterTimes := r.SpecialGameEnterTimes[specialGameID]
+			if totalEnterTimes > 0 {
+				totalWin := r.SpecialGameWin[specialGameID]
+				totalSpinTimes := r.SpecialGameTimes[specialGameID]
+				totalGoldPlates := r.TopUpGoldPlateCount[specialGameID]
+				totalGreenPlates := r.TopUpGreenPlateCount[specialGameID]
+
+				builder.WriteString("\n  全部:\n")
+				builder.WriteString(fmt.Sprintf("%10s - %10s %10s %10s %10s %10s %10s %10s %10s %10s\n",
+					"",
+					"RTP",
+					"均倍",
+					"頻率",
+					"平均手數",
+					"滿盤間隔",
+					"平均金盤",
+					"平均綠盤",
+					"滿盤次數",
+					"進入次數",
+				))
+
+				rtp := float64(100*totalWin) / float64(totalBet)
+				avgMulti := float64(totalWin) / float64(totalEnterTimes) / float64(r.SingleTotalBet)
+				freq := float64(r.TotalTimes) / float64(totalEnterTimes)
+				avgSpin := float64(totalSpinTimes) / float64(totalEnterTimes)
+				avgGoldPlates := float64(totalGoldPlates) / float64(totalEnterTimes)
+				avgGreenPlates := float64(totalGreenPlates) / float64(totalEnterTimes)
+				fullBoardTimes := r.TopUpFullBoardTimes[FG_TYPE_GOLDEN_TOPUP]
+				avgFullBoard := 0.0
+				if fullBoardTimes > 0 {
+					avgFullBoard = float64(r.TotalTimes) / float64(fullBoardTimes)
+				}
+
+				builder.WriteString(fmt.Sprintf("%10s - %9.4f%% %10.2f %10.2f %10.2f %10.2f %10.2f %10.2f %10d %10d\n",
+					"全部",
+					rtp,
+					avgMulti,
+					freq,
+					avgSpin,
+					avgFullBoard,
+					avgGoldPlates,
+					avgGreenPlates,
+					fullBoardTimes,
+					totalEnterTimes,
+				))
+			}
+		} else if specialGameID == 0 || specialGameID == 1 {
+			// 一般FG和黃金FG：顯示強弱組統計 + 全部統計
+			builder.WriteString(fmt.Sprintf("%10s - %9s %9s %9s %9s %9s %9s %10s %9s %10s\n",
+				"Group",
+				"RTP",
+				"LineRTP",
+				"SCTRTP",
+				"均倍",
+				"Hitrate",
+				"頻率",
+				"平均手數",
+				"Max倍",
+				"進入次數",
+			))
+
+			for group := 0; group < 2; group++ {
+				enterTimes := r.SpecialGameEnterTimesByGroup[specialGameID][group]
+				if enterTimes == 0 {
+					continue
+				}
+
+				win := r.SpecialGameWinByGroup[specialGameID][group]
+				spinTimes := r.SpecialGameTimesByGroup[specialGameID][group]
+				lineWin := r.SpecialGameLineWinByGroup[specialGameID][group]
+				scatterWin := r.SpecialGameScatterWinByGroup[specialGameID][group]
+
+				rtp := float64(100*win) / float64(totalBet)
+				lineRTP := 0.0
+				scatterRTP := 0.0
+				if totalBet > 0 {
+					lineRTP = float64(100*lineWin) / float64(totalBet)
+					scatterRTP = float64(100*scatterWin) / float64(totalBet)
+				}
+				avgMulti := float64(win) / float64(enterTimes) / float64(r.SingleTotalBet)
+				freq := float64(r.TotalTimes) / float64(enterTimes)
+				avgSpin := float64(spinTimes) / float64(enterTimes)
+				hitrate := 0.0
+				if spinTimes > 0 {
+					hitrate = float64(r.SpecialGameHitTimesByGroup[specialGameID][group]) / float64(spinTimes) * 100
+				}
+				maxMulti := r.SpecialGameMaxMultiByGroup[specialGameID][group]
+
+				builder.WriteString(fmt.Sprintf("%10s - %9.4f%% %9.4f%% %9.4f%% %9.2f %9.4f%% %9.2f %10.2f %9.2f %10d\n",
+					groupNames[group],
+					rtp,
+					lineRTP,
+					scatterRTP,
+					avgMulti,
+					hitrate,
+					freq,
+					avgSpin,
+					maxMulti,
+					enterTimes,
+				))
+			}
+
+			// 全部統計（不分強弱組，只顯示合計）
+			totalEnterTimes := r.SpecialGameEnterTimes[specialGameID]
+			if totalEnterTimes > 0 {
+				totalWin := r.SpecialGameWin[specialGameID]
+				totalSpinTimes := r.SpecialGameTimes[specialGameID]
+				totalLineWin := r.SpecialGameLineWin[specialGameID]
+				totalScatterWin := r.SpecialGameScatterWin[specialGameID]
+
+				builder.WriteString("\n  全部:\n")
+				builder.WriteString(fmt.Sprintf("%10s - %9s %9s %9s %9s %9s %9s %10s %9s %10s\n",
+					"",
+					"RTP",
+					"LineRTP",
+					"SCTRTP",
+					"均倍",
+					"Hitrate",
+					"頻率",
+					"平均手數",
+					"Max倍",
+					"進入次數",
+				))
+
+				rtp := float64(100*totalWin) / float64(totalBet)
+				lineRTP := 0.0
+				scatterRTP := 0.0
+				if totalBet > 0 {
+					lineRTP = float64(100*totalLineWin) / float64(totalBet)
+					scatterRTP = float64(100*totalScatterWin) / float64(totalBet)
+				}
+				avgMulti := float64(totalWin) / float64(totalEnterTimes) / float64(r.SingleTotalBet)
+				freq := float64(r.TotalTimes) / float64(totalEnterTimes)
+				avgSpin := float64(totalSpinTimes) / float64(totalEnterTimes)
+				hitrate := 0.0
+				if totalSpinTimes > 0 {
+					hitrate = float64(r.SpecialGameHitTimes[specialGameID]) / float64(totalSpinTimes) * 100
+				}
+				maxMulti := r.SpecialGameMaxMulti[specialGameID]
+
+				builder.WriteString(fmt.Sprintf("%10s - %9.4f%% %9.4f%% %9.4f%% %9.2f %9.4f%% %9.2f %10.2f %9.2f %10d\n",
+					"全部",
+					rtp,
+					lineRTP,
+					scatterRTP,
+					avgMulti,
+					hitrate,
+					freq,
+					avgSpin,
+					maxMulti,
+					totalEnterTimes,
+				))
+			}
+		} else {
+			// 一般節節高：顯示強弱組統計 + 全部統計
+			builder.WriteString(fmt.Sprintf("%10s - %10s %10s %10s %10s %10s %10s %10s %10s %10s\n",
+				"Group",
+				"RTP",
+				"均倍",
+				"頻率",
+				"平均手數",
+				"滿盤間隔",
+				"平均金盤",
+				"平均綠盤",
+				"滿盤次數",
+				"進入次數",
+			))
+
+			for group := 0; group < 2; group++ {
+				enterTimes := r.SpecialGameEnterTimesByGroup[specialGameID][group]
+				if enterTimes == 0 {
+					continue
+				}
+
+				win := r.SpecialGameWinByGroup[specialGameID][group]
+				spinTimes := r.SpecialGameTimesByGroup[specialGameID][group]
+				goldPlates := r.TopUpGoldPlateCountByGroup[specialGameID][group]
+				greenPlates := r.TopUpGreenPlateCountByGroup[specialGameID][group]
+				fullBoardTimes := r.TopUpFullBoardTimesByGroup[specialGameID][group]
+
+				rtp := float64(100*win) / float64(totalBet)
+				avgMulti := float64(win) / float64(enterTimes) / float64(r.SingleTotalBet)
+				freq := float64(r.TotalTimes) / float64(enterTimes)
+				avgSpin := float64(spinTimes) / float64(enterTimes)
+				avgGoldPlates := float64(goldPlates) / float64(enterTimes)
+				avgGreenPlates := float64(greenPlates) / float64(enterTimes)
+				avgFullBoard := 0.0
+				if fullBoardTimes > 0 {
+					avgFullBoard = float64(r.TotalTimes) / float64(fullBoardTimes)
+				}
+
+				builder.WriteString(fmt.Sprintf("%10s - %9.4f%% %10.2f %10.2f %10.2f %10.2f %10.2f %10.2f %10d %10d\n",
+					groupNames[group],
+					rtp,
+					avgMulti,
+					freq,
+					avgSpin,
+					avgFullBoard,
+					avgGoldPlates,
+					avgGreenPlates,
+					fullBoardTimes,
+					enterTimes,
+				))
+			}
+
+			// 全部統計（不分強弱組，只顯示合計）
+			totalEnterTimes := r.SpecialGameEnterTimes[specialGameID]
+			if totalEnterTimes > 0 {
+				totalWin := r.SpecialGameWin[specialGameID]
+				totalSpinTimes := r.SpecialGameTimes[specialGameID]
+				totalGoldPlates := r.TopUpGoldPlateCount[specialGameID]
+				totalGreenPlates := r.TopUpGreenPlateCount[specialGameID]
+				totalFullBoardTimes := r.TopUpFullBoardTimes[specialGameID]
+				builder.WriteString("\n  全部:\n")
+				builder.WriteString(fmt.Sprintf("%10s - %10s %10s %10s %10s %10s %10s %10s %10s %10s\n",
+					"",
+					"RTP",
+					"均倍",
+					"頻率",
+					"平均手數",
+					"滿盤間隔",
+					"平均金盤",
+					"平均綠盤",
+					"滿盤次數",
+					"進入次數",
+				))
+
+				rtp := float64(100*totalWin) / float64(totalBet)
+				avgMulti := float64(totalWin) / float64(totalEnterTimes) / float64(r.SingleTotalBet)
+				freq := float64(r.TotalTimes) / float64(totalEnterTimes)
+				avgSpin := float64(totalSpinTimes) / float64(totalEnterTimes)
+				avgGoldPlates := float64(totalGoldPlates) / float64(totalEnterTimes)
+				avgGreenPlates := float64(totalGreenPlates) / float64(totalEnterTimes)
+				avgFullBoard := 0.0
+				if totalFullBoardTimes > 0 {
+					avgFullBoard = float64(r.TotalTimes) / float64(totalFullBoardTimes)
+				}
+
+				builder.WriteString(fmt.Sprintf("%10s - %9.4f%% %10.2f %10.2f %10.2f %10.2f %10.2f %10.2f %10d %10d\n",
+					"全部",
+					rtp,
+					avgMulti,
+					freq,
+					avgSpin,
+					avgFullBoard,
+					avgGoldPlates,
+					avgGreenPlates,
+					totalFullBoardTimes,
+					totalEnterTimes,
+				))
+			}
+		}
+	}
 
 	builder.WriteString("********** Jackpot Base INFO **********\n")
 	builder.WriteString(fmt.Sprintf("%20s - %10s %10s %9s %9s\n",
@@ -984,10 +1322,8 @@ func (r *DataRecorder) PrintRecord() {
 				jpMax = r.JackpotWinMaxMulti[i]
 			}
 		}
-		if r.FlowTriggerCounts.TotalJackpot > 0 {
-			jpFreq = float64(r.TotalTimes) / float64(r.FlowTriggerCounts.TotalJackpot)
-		}
 		if jpTimes > 0 {
+			jpFreq = float64(r.TotalTimes) / float64(jpTimes)
 			jpMulti = float64(jpWinSum) / float64(jpTimes) / float64(r.SingleTotalBet)
 		}
 		builder.WriteString(fmt.Sprintf("%20s - %9.4f%% %10.2f %9.2f %9.2f\n",
@@ -998,88 +1334,6 @@ func (r *DataRecorder) PrintRecord() {
 			jpMax,
 		))
 	}
-	// Wild Jackpot（僅在實際領取到彩金時計）
-	if r.WildJackpotWinTimes[0] > 0 || r.WildJackpotWinTimes[1] > 0 {
-		// Blue
-		var blueFreq float64 = 0
-		if r.FlowTriggerCounts.BlueJackpot > 0 {
-			blueFreq = float64(r.TotalTimes) / float64(r.FlowTriggerCounts.BlueJackpot)
-		}
-		{
-			var blueMulti float64 = 0
-			var blueMax float64 = r.WildJackpotWinMaxMulti[0]
-			if r.WildJackpotWinTimes[0] > 0 {
-				blueMulti = float64(r.WildJackpotWin[0]) / float64(r.WildJackpotWinTimes[0]) / float64(r.SingleTotalBet)
-			}
-			builder.WriteString(fmt.Sprintf("%20s - %9.4f%% %10.2f %9.2f %9.2f\n",
-				"BlueJackpot",
-				float64(100*r.WildJackpotWin[0])/float64(totalBet),
-				blueFreq,
-				blueMulti,
-				blueMax,
-			))
-		}
-		// Red
-		var redFreq float64 = 0
-		if r.FlowTriggerCounts.RedJackpot > 0 {
-			redFreq = float64(r.TotalTimes) / float64(r.FlowTriggerCounts.RedJackpot)
-		}
-		{
-			var redMulti float64 = 0
-			var redMax float64 = r.WildJackpotWinMaxMulti[1]
-			if r.WildJackpotWinTimes[1] > 0 {
-				redMulti = float64(r.WildJackpotWin[1]) / float64(r.WildJackpotWinTimes[1]) / float64(r.SingleTotalBet)
-			}
-			builder.WriteString(fmt.Sprintf("%20s - %9.4f%% %10.2f %9.2f %9.2f\n",
-				"RedJackpot",
-				float64(100*r.WildJackpotWin[1])/float64(totalBet),
-				redFreq,
-				redMulti,
-				redMax,
-			))
-		}
-		// Red (Double)
-		var redDoubleFreq float64 = 0
-		if r.FlowTriggerCounts.RedDouble > 0 {
-			redDoubleFreq = float64(r.TotalTimes) / float64(r.FlowTriggerCounts.RedDouble)
-		}
-		{
-			var doubleMulti float64 = 0
-			var doubleMax float64 = r.RedDoubleMaxMulti
-			if r.RedDoubleWinTimes > 0 {
-				doubleMulti = float64(r.RedDoubleWin) / float64(r.RedDoubleWinTimes) / float64(r.SingleTotalBet)
-			}
-			builder.WriteString(fmt.Sprintf("%20s - %9.4f%% %10.2f %9.2f %9.2f\n",
-				"Double",
-				float64(100*r.RedDoubleWin)/float64(totalBet),
-				redDoubleFreq,
-				doubleMulti,
-				doubleMax,
-			))
-		}
-		// Red (Upgrade)
-		var redUpgradeFreq float64 = 0
-		if r.FlowTriggerCounts.RedUpgrade > 0 {
-			redUpgradeFreq = float64(r.TotalTimes) / float64(r.FlowTriggerCounts.RedUpgrade)
-		}
-		{
-			var upgradeMulti float64 = 0
-			var upgradeMax float64 = r.RedUpgradeMaxMulti
-			if r.RedUpgradeWinTimes > 0 {
-				upgradeMulti = float64(r.RedUpgradeWin) / float64(r.RedUpgradeWinTimes) / float64(r.SingleTotalBet)
-			}
-			builder.WriteString(fmt.Sprintf("%20s - %9.4f%% %10.2f %9.2f %9.2f\n",
-				"Upgrade",
-				float64(100*r.RedUpgradeWin)/float64(totalBet),
-				redUpgradeFreq,
-				upgradeMulti,
-				upgradeMax,
-			))
-		}
-
-	}
-
-	// builder.WriteString(fmt.Sprintf("%20s - %9.4f%% %62.2f\n", "Total", float64(100*r.TotalWin)/float64(totalBet), float64(r.MaxWinMultiple)))
 
 	// Jackpot詳細統計
 	builder.WriteString("********** Jackpot INFO **********\n")
@@ -1111,52 +1365,6 @@ func (r *DataRecorder) PrintRecord() {
 			maxMulti,
 		))
 	}
-	// Wild Blue Jackpot 詳細統計
-	builder.WriteString("********** Wild Blue Jackpot INFO **********\n")
-	builder.WriteString(fmt.Sprintf("%10s - %10s %10s %10s %10s\n",
-		"Jackpot", "RTP", "Freq.", "AvgMulti", "MaxMulti",
-	))
-	for i := 0; i < 5; i++ {
-		var rtp float64 = 0
-		var freq float64 = 0
-		var multi float64 = 0
-		var maxMulti float64 = float64(r.WildJackpotTypeWinMaxMulti[0][i])
-		if r.WildJackpotTypeWinTimes[0][i] > 0 {
-			rtp = float64(100*r.WildJackpotTypeWin[0][i]) / float64(totalBet)
-			freq = float64(r.TotalTimes) / float64(r.WildJackpotTypeWinTimes[0][i])
-			multi = float64(r.WildJackpotTypeWin[0][i]) / float64(r.WildJackpotTypeWinTimes[0][i]) / float64(r.SingleTotalBet)
-		}
-		builder.WriteString(fmt.Sprintf("%10s - %9.4f%% %10.2f %10.2f %10.2f\n",
-			jackpotNames[i], rtp, freq, multi, maxMulti,
-		))
-	}
-	// Wild Red Jackpot 詳細統計
-	builder.WriteString("********** Wild Red Jackpot INFO **********\n")
-	builder.WriteString(fmt.Sprintf("%10s - %10s %10s %10s %10s\n",
-		"Jackpot", "RTP", "Freq.", "AvgMulti", "MaxMulti",
-	))
-	for i := 0; i < 5; i++ {
-		var rtp float64 = 0
-		var freq float64 = 0
-		var multi float64 = 0
-		var maxMulti float64 = float64(r.WildJackpotTypeWinMaxMulti[1][i])
-		if r.WildJackpotTypeWinTimes[1][i] > 0 {
-			rtp = float64(100*r.WildJackpotTypeWin[1][i]) / float64(totalBet)
-			freq = float64(r.TotalTimes) / float64(r.WildJackpotTypeWinTimes[1][i])
-			multi = float64(r.WildJackpotTypeWin[1][i]) / float64(r.WildJackpotTypeWinTimes[1][i]) / float64(r.SingleTotalBet)
-		}
-		builder.WriteString(fmt.Sprintf("%10s - %9.4f%% %10.2f %10.2f %10.2f\n",
-			jackpotNames[i], rtp, freq, multi, maxMulti,
-		))
-	}
-
-	// Wild 符號出現比例統計
-	builder.WriteString("********** Wild Appearance Ratio **********\n")
-	blueRatio, redRatio := r.GetWildAppearanceRatio()
-	builder.WriteString("Wild 符號出現次數統計:\n")
-	builder.WriteString(fmt.Sprintf("藍色 Wild 出現次數: %d (%.2f%%)\n", r.WildAppearanceCount[0], blueRatio*100))
-	builder.WriteString(fmt.Sprintf("紅色 Wild 出現次數: %d (%.2f%%)\n", r.WildAppearanceCount[1], redRatio*100))
-	builder.WriteString(fmt.Sprintf("總 Wild 出現次數: %d\n", r.TotalWildAppearanceCount))
 
 	// 新Wild出現頻率統計
 	builder.WriteString("********** New Wild Frequency **********\n")
@@ -1176,46 +1384,6 @@ func (r *DataRecorder) PrintRecord() {
 	builder.WriteString(fmt.Sprintf("MainGame Wild出現頻率: %.4f (%.2f%%)\n", mainGameWildFreq, mainGameWildFreq*100))
 	if mainGameWildFreq > 0 {
 		builder.WriteString(fmt.Sprintf("平均每 %.1f 手可以看到一次Wild（包含新轉出和殘留的）\n", 1.0/mainGameWildFreq))
-	}
-
-	// Wild Red Double Jackpot 詳細統計
-	builder.WriteString("********** Wild Red Double Jackpot INFO **********\n")
-	builder.WriteString(fmt.Sprintf("%10s - %10s %10s %10s %10s\n",
-		"Jackpot", "RTP", "Freq.", "AvgMulti", "MaxMulti",
-	))
-	for i := 0; i < 5; i++ {
-		var rtp float64 = 0
-		var freq float64 = 0
-		var multi float64 = 0
-		var maxMulti float64 = float64(r.RedDoubleTypeWinMaxMulti[i])
-		if r.RedDoubleTypeWinTimes[i] > 0 {
-			rtp = float64(100*r.RedDoubleTypeWin[i]) / float64(totalBet)
-			freq = float64(r.TotalTimes) / float64(r.RedDoubleTypeWinTimes[i])
-			multi = float64(r.RedDoubleTypeWin[i]) / float64(r.RedDoubleTypeWinTimes[i]) / float64(r.SingleTotalBet)
-		}
-		builder.WriteString(fmt.Sprintf("%10s - %9.4f%% %10.2f %10.2f %10.2f\n",
-			jackpotNames[i], rtp, freq, multi, maxMulti,
-		))
-	}
-
-	// Wild Red Upgrade Jackpot 詳細統計
-	builder.WriteString("********** Wild Red Upgrade Jackpot INFO **********\n")
-	builder.WriteString(fmt.Sprintf("%10s - %10s %10s %10s %10s\n",
-		"Jackpot", "RTP", "Freq.", "AvgMulti", "MaxMulti",
-	))
-	for i := 0; i < 5; i++ {
-		var rtp float64 = 0
-		var freq float64 = 0
-		var multi float64 = 0
-		var maxMulti float64 = float64(r.RedUpgradeTypeWinMaxMulti[i])
-		if r.RedUpgradeTypeWinTimes[i] > 0 {
-			rtp = float64(100*r.RedUpgradeTypeWin[i]) / float64(totalBet)
-			freq = float64(r.TotalTimes) / float64(r.RedUpgradeTypeWinTimes[i])
-			multi = float64(r.RedUpgradeTypeWin[i]) / float64(r.RedUpgradeTypeWinTimes[i]) / float64(r.SingleTotalBet)
-		}
-		builder.WriteString(fmt.Sprintf("%10s - %9.4f%% %10.2f %10.2f %10.2f\n",
-			jackpotNames[i], rtp, freq, multi, maxMulti,
-		))
 	}
 
 	builder.WriteString("********** Game Detail Information **********\n")
@@ -1246,6 +1414,42 @@ func (r *DataRecorder) PrintRecord() {
 
 		builder.WriteString(fmt.Sprintf("高均率: %.2f%%\n", float64(HighMeanCount)/float64(r.WinPercentileRecordTimes[PERCENTILE_RECORD_TYPE_FREE])*100))
 		builder.WriteString(fmt.Sprintf("中均值: %.2f\n", float64(r.WinPercentileData[PERCENTILE_RECORD_TYPE_FREE][49])/(float64(SpecialGameTotalWin)/float64(SpecialGameTotalEnterTimes)/float64(r.SingleTotalBet))))
+	}
+
+	fgPercentileConfigs := []struct {
+		name      string
+		typeID    int
+		win       int64
+		enterTime int64
+	}{
+		{"一般FG", PERCENTILE_RECORD_TYPE_FREE_NORMAL_FG, r.SpecialGameWin[FG_TYPE_NORMAL], r.SpecialGameEnterTimes[FG_TYPE_NORMAL]},
+		{"黃金FG", PERCENTILE_RECORD_TYPE_FREE_GOLDEN_FG, r.SpecialGameWin[FG_TYPE_GOLDEN], r.SpecialGameEnterTimes[FG_TYPE_GOLDEN]},
+		{"一般節節高", PERCENTILE_RECORD_TYPE_FREE_NORMAL_TOPUP, r.SpecialGameWin[FG_TYPE_NORMAL_TOPUP], r.SpecialGameEnterTimes[FG_TYPE_NORMAL_TOPUP]},
+		{"黃金節節高", PERCENTILE_RECORD_TYPE_FREE_GOLDEN_TOPUP, r.SpecialGameWin[FG_TYPE_GOLDEN_TOPUP], r.SpecialGameEnterTimes[FG_TYPE_GOLDEN_TOPUP]},
+	}
+
+	for _, cfg := range fgPercentileConfigs {
+		if cfg.enterTime == 0 || r.WinPercentileRecordTimes[cfg.typeID] == 0 {
+			continue
+		}
+		meanMulti := float64(cfg.win) / float64(cfg.enterTime) / float64(r.SingleTotalBet)
+		if meanMulti == 0 {
+			builder.WriteString(fmt.Sprintf("%s高均率: 0.00%%\n", cfg.name))
+			builder.WriteString(fmt.Sprintf("%s中均值: 0.00\n", cfg.name))
+			continue
+		}
+		var startIndex int
+		if meanMulti <= 1000 {
+			startIndex = int(meanMulti * 10)
+		} else {
+			startIndex = 10000 + int(meanMulti-1000)
+		}
+		highCount := 0
+		for dataindex := startIndex; dataindex < 19001; dataindex++ {
+			highCount += r.WinPercentileCount[cfg.typeID][dataindex]
+		}
+		builder.WriteString(fmt.Sprintf("%s高均率: %.2f%%\n", cfg.name, float64(highCount)/float64(r.WinPercentileRecordTimes[cfg.typeID])*100))
+		builder.WriteString(fmt.Sprintf("%s中均值: %.2f\n", cfg.name, float64(r.WinPercentileData[cfg.typeID][49])/meanMulti))
 	}
 
 	//處理圖騰排序
@@ -1377,7 +1581,12 @@ func (r *DataRecorder) PrintRecord() {
 		float64(r.WinMultipleScoreData[MULTIPLE_RECORD_TYPE_TOTAL][0])/float64(totalBet)*100,
 		float64(r.WinMultipleScoreData[MULTIPLE_RECORD_TYPE_MAIN][0])/float64(totalBet)*100,
 		float64(r.WinMultipleScoreData[MULTIPLE_RECORD_TYPE_FREE][0])/float64(totalBet)*100,
-		float64(r.WinMultipleSpinTimesData[0])/float64(r.WinMultipleTimesData[MULTIPLE_RECORD_TYPE_FREE][0]),
+		func() float64 {
+			if r.WinMultipleTimesData[MULTIPLE_RECORD_TYPE_FREE][0] > 0 {
+				return float64(r.WinMultipleSpinTimesData[0]) / float64(r.WinMultipleTimesData[MULTIPLE_RECORD_TYPE_FREE][0])
+			}
+			return 0.0
+		}(),
 	))
 	builder.WriteString(fmt.Sprintf("  %5d <  x < %5d - %9.2f%% %9.2f%% %9.2f%%    |%7.2f%% %9.2f%% %9.2f%%    |%13.2f\n",
 		0,
@@ -1388,7 +1597,12 @@ func (r *DataRecorder) PrintRecord() {
 		float64(r.WinMultipleScoreData[MULTIPLE_RECORD_TYPE_TOTAL][1])/float64(totalBet)*100,
 		float64(r.WinMultipleScoreData[MULTIPLE_RECORD_TYPE_MAIN][1])/float64(totalBet)*100,
 		float64(r.WinMultipleScoreData[MULTIPLE_RECORD_TYPE_FREE][1])/float64(totalBet)*100,
-		float64(r.WinMultipleSpinTimesData[1])/float64(r.WinMultipleTimesData[MULTIPLE_RECORD_TYPE_FREE][1]),
+		func() float64 {
+			if r.WinMultipleTimesData[MULTIPLE_RECORD_TYPE_FREE][1] > 0 {
+				return float64(r.WinMultipleSpinTimesData[1]) / float64(r.WinMultipleTimesData[MULTIPLE_RECORD_TYPE_FREE][1])
+			}
+			return 0.0
+		}(),
 	))
 	for i := 2; i < int(len(r.WinMultipleRange)); i++ {
 		resurangeStr := fmt.Sprintf("%5d <= x < %5d", r.WinMultipleRange[i],
@@ -1406,7 +1620,138 @@ func (r *DataRecorder) PrintRecord() {
 			float64(r.WinMultipleScoreData[MULTIPLE_RECORD_TYPE_TOTAL][i])/float64(totalBet)*100,
 			float64(r.WinMultipleScoreData[MULTIPLE_RECORD_TYPE_MAIN][i])/float64(totalBet)*100,
 			float64(r.WinMultipleScoreData[MULTIPLE_RECORD_TYPE_FREE][i])/float64(totalBet)*100,
-			float64(r.WinMultipleSpinTimesData[i])/float64(r.WinMultipleTimesData[MULTIPLE_RECORD_TYPE_FREE][i]),
+			func() float64 {
+				if r.WinMultipleTimesData[MULTIPLE_RECORD_TYPE_FREE][i] > 0 {
+					return float64(r.WinMultipleSpinTimesData[i]) / float64(r.WinMultipleTimesData[MULTIPLE_RECORD_TYPE_FREE][i])
+				}
+				return 0.0
+			}(),
+		))
+	}
+
+	// 第二個表格：4種FG的統計
+	normalFGEnterTimes := r.SpecialGameEnterTimes[FG_TYPE_NORMAL]
+	goldenFGEnterTimes := r.SpecialGameEnterTimes[FG_TYPE_GOLDEN]
+	normalTopUpEnterTimes := r.SpecialGameEnterTimes[FG_TYPE_NORMAL_TOPUP]
+	goldenTopUpEnterTimes := r.SpecialGameEnterTimes[FG_TYPE_GOLDEN_TOPUP]
+	builder.WriteString("\n********** SpecialGame Range (4種FG) **********\n")
+	builder.WriteString(fmt.Sprintf("%47s            | %17s                |\n",
+		"AppearRate",
+		"RTP",
+	))
+	builder.WriteString(fmt.Sprintf("%20s - %10s %10s %10s %10s    | %7s %10s %10s %10s %10s    |\n",
+		"Range",
+		"FG_N",
+		"FG_G",
+		"TopN",
+		"TopG",
+		"FG_N",
+		"FG_G",
+		"TopN",
+		"TopG",
+		"",
+	))
+	builder.WriteString(fmt.Sprintf("           x = %5d - %9.2f%% %9.2f%% %9.2f%% %9.2f%%    |%7.2f%% %9.2f%% %9.2f%% %9.2f%%    |\n",
+		0,
+		func() float64 {
+			if normalFGEnterTimes > 0 {
+				return float64(r.WinMultipleTimesData[MULTIPLE_RECORD_TYPE_NORMAL_FG][0]) / float64(normalFGEnterTimes) * 100
+			}
+			return 0.0
+		}(),
+		func() float64 {
+			if goldenFGEnterTimes > 0 {
+				return float64(r.WinMultipleTimesData[MULTIPLE_RECORD_TYPE_GOLDEN_FG][0]) / float64(goldenFGEnterTimes) * 100
+			}
+			return 0.0
+		}(),
+		func() float64 {
+			if normalTopUpEnterTimes > 0 {
+				return float64(r.WinMultipleTimesData[MULTIPLE_RECORD_TYPE_NORMAL_TOPUP][0]) / float64(normalTopUpEnterTimes) * 100
+			}
+			return 0.0
+		}(),
+		func() float64 {
+			if goldenTopUpEnterTimes > 0 {
+				return float64(r.WinMultipleTimesData[MULTIPLE_RECORD_TYPE_GOLDEN_TOPUP][0]) / float64(goldenTopUpEnterTimes) * 100
+			}
+			return 0.0
+		}(),
+		float64(r.WinMultipleScoreData[MULTIPLE_RECORD_TYPE_NORMAL_FG][0])/float64(totalBet)*100,
+		float64(r.WinMultipleScoreData[MULTIPLE_RECORD_TYPE_GOLDEN_FG][0])/float64(totalBet)*100,
+		float64(r.WinMultipleScoreData[MULTIPLE_RECORD_TYPE_NORMAL_TOPUP][0])/float64(totalBet)*100,
+		float64(r.WinMultipleScoreData[MULTIPLE_RECORD_TYPE_GOLDEN_TOPUP][0])/float64(totalBet)*100,
+	))
+	builder.WriteString(fmt.Sprintf("  %5d <  x < %5d - %9.2f%% %9.2f%% %9.2f%% %9.2f%%    |%7.2f%% %9.2f%% %9.2f%% %9.2f%%    |\n",
+		0,
+		1,
+		func() float64 {
+			if normalFGEnterTimes > 0 {
+				return float64(r.WinMultipleTimesData[MULTIPLE_RECORD_TYPE_NORMAL_FG][1]) / float64(normalFGEnterTimes) * 100
+			}
+			return 0.0
+		}(),
+		func() float64 {
+			if goldenFGEnterTimes > 0 {
+				return float64(r.WinMultipleTimesData[MULTIPLE_RECORD_TYPE_GOLDEN_FG][1]) / float64(goldenFGEnterTimes) * 100
+			}
+			return 0.0
+		}(),
+		func() float64 {
+			if normalTopUpEnterTimes > 0 {
+				return float64(r.WinMultipleTimesData[MULTIPLE_RECORD_TYPE_NORMAL_TOPUP][1]) / float64(normalTopUpEnterTimes) * 100
+			}
+			return 0.0
+		}(),
+		func() float64 {
+			if goldenTopUpEnterTimes > 0 {
+				return float64(r.WinMultipleTimesData[MULTIPLE_RECORD_TYPE_GOLDEN_TOPUP][1]) / float64(goldenTopUpEnterTimes) * 100
+			}
+			return 0.0
+		}(),
+		float64(r.WinMultipleScoreData[MULTIPLE_RECORD_TYPE_NORMAL_FG][1])/float64(totalBet)*100,
+		float64(r.WinMultipleScoreData[MULTIPLE_RECORD_TYPE_GOLDEN_FG][1])/float64(totalBet)*100,
+		float64(r.WinMultipleScoreData[MULTIPLE_RECORD_TYPE_NORMAL_TOPUP][1])/float64(totalBet)*100,
+		float64(r.WinMultipleScoreData[MULTIPLE_RECORD_TYPE_GOLDEN_TOPUP][1])/float64(totalBet)*100,
+	))
+	for i := 2; i < int(len(r.WinMultipleRange)); i++ {
+		resurangeStr := fmt.Sprintf("%5d <= x < %5d", r.WinMultipleRange[i],
+			func() int64 {
+				if i < len(r.WinMultipleRange)-1 {
+					return r.WinMultipleRange[i+1]
+				}
+				return -1
+			}())
+		builder.WriteString(fmt.Sprintf("%20s - %9.2f%% %9.2f%% %9.2f%% %9.2f%%    |%7.2f%% %9.2f%% %9.2f%% %9.2f%%    |\n",
+			resurangeStr,
+			func() float64 {
+				if normalFGEnterTimes > 0 {
+					return float64(r.WinMultipleTimesData[MULTIPLE_RECORD_TYPE_NORMAL_FG][i]) / float64(normalFGEnterTimes) * 100
+				}
+				return 0.0
+			}(),
+			func() float64 {
+				if goldenFGEnterTimes > 0 {
+					return float64(r.WinMultipleTimesData[MULTIPLE_RECORD_TYPE_GOLDEN_FG][i]) / float64(goldenFGEnterTimes) * 100
+				}
+				return 0.0
+			}(),
+			func() float64 {
+				if normalTopUpEnterTimes > 0 {
+					return float64(r.WinMultipleTimesData[MULTIPLE_RECORD_TYPE_NORMAL_TOPUP][i]) / float64(normalTopUpEnterTimes) * 100
+				}
+				return 0.0
+			}(),
+			func() float64 {
+				if goldenTopUpEnterTimes > 0 {
+					return float64(r.WinMultipleTimesData[MULTIPLE_RECORD_TYPE_GOLDEN_TOPUP][i]) / float64(goldenTopUpEnterTimes) * 100
+				}
+				return 0.0
+			}(),
+			float64(r.WinMultipleScoreData[MULTIPLE_RECORD_TYPE_NORMAL_FG][i])/float64(totalBet)*100,
+			float64(r.WinMultipleScoreData[MULTIPLE_RECORD_TYPE_GOLDEN_FG][i])/float64(totalBet)*100,
+			float64(r.WinMultipleScoreData[MULTIPLE_RECORD_TYPE_NORMAL_TOPUP][i])/float64(totalBet)*100,
+			float64(r.WinMultipleScoreData[MULTIPLE_RECORD_TYPE_GOLDEN_TOPUP][i])/float64(totalBet)*100,
 		))
 	}
 
@@ -1419,167 +1764,109 @@ func (r *DataRecorder) PrintRecord() {
 	var SpecialGameTotal_SD float64 = math.Sqrt(float64(SpecialGameTotalSquareSum)/float64(SpecialGameTotalEnterTimes-1) - math.Pow(float64(SpecialGameTotalWin)/float64(SpecialGameTotalEnterTimes-1), 2))
 
 	builder.WriteString("********** Decile Table **********\n")
-	builder.WriteString(fmt.Sprintf("%10s - %10s %10s %10s %10s\n",
+	builder.WriteString(fmt.Sprintf("%10s - %10s %10s %10s %10s %10s %10s %10s %10s\n",
 		"",
 		"Total",
 		"Main",
 		"Free",
+		"FG_N",
+		"FG_G",
+		"TopN",
+		"TopG",
 		"F_Spin",
 	))
 	for i := 0; i < 9; i++ {
-		builder.WriteString(fmt.Sprintf("%8s %d - %10.1f %10.1f %10.1f %10.1f\n",
+		builder.WriteString(fmt.Sprintf("%8s %d - %10.1f %10.1f %10.1f %10.1f %10.1f %10.1f %10.1f %10.1f\n",
 			"D",
 			i+1,
 			float64(r.WinPercentileData[PERCENTILE_RECORD_TYPE_TOTAL][(i+1)*10-1]),
 			float64(r.WinPercentileData[PERCENTILE_RECORD_TYPE_MAIN][(i+1)*10-1]),
 			float64(r.WinPercentileData[PERCENTILE_RECORD_TYPE_FREE][(i+1)*10-1]),
+			float64(r.WinPercentileData[PERCENTILE_RECORD_TYPE_FREE_NORMAL_FG][(i+1)*10-1]),
+			float64(r.WinPercentileData[PERCENTILE_RECORD_TYPE_FREE_GOLDEN_FG][(i+1)*10-1]),
+			float64(r.WinPercentileData[PERCENTILE_RECORD_TYPE_FREE_NORMAL_TOPUP][(i+1)*10-1]),
+			float64(r.WinPercentileData[PERCENTILE_RECORD_TYPE_FREE_GOLDEN_TOPUP][(i+1)*10-1]),
 			float64(r.WinPercentileData[PERCENTILE_RECORD_TYPE_F_Spin][(i+1)*10-1]),
 		))
 	}
-	builder.WriteString(fmt.Sprintf("%10s - %10.1f %10.1f %10.1f %10.1f\n",
+	normalFGMax := float64(r.SpecialGameMaxMulti[FG_TYPE_NORMAL])
+	goldenFGMax := float64(r.SpecialGameMaxMulti[FG_TYPE_GOLDEN])
+	normalTopUpMax := float64(r.SpecialGameMaxMulti[FG_TYPE_NORMAL_TOPUP])
+	goldenTopUpMax := float64(r.SpecialGameMaxMulti[FG_TYPE_GOLDEN_TOPUP])
+	builder.WriteString(fmt.Sprintf("%10s - %10.1f %10.1f %10.1f %10.1f %10.1f %10.1f %10.1f %10.1f\n",
 		"Maximum",
 		float64(r.MaxWinMultiple),
 		float64(r.MainMaxWinMultiple),
 		float64(SpecialGameTotalMaxMulti),
+		normalFGMax,
+		goldenFGMax,
+		normalTopUpMax,
+		goldenTopUpMax,
 		float64(r.SpecialGameMaxSpinTimes),
 	))
-	builder.WriteString(fmt.Sprintf("%10s - %10.1f %10.1f %10.1f %10.1f\n",
+	totalMean := 0.0
+	if totalBet > 0 {
+		totalMean = float64(r.TotalWin) / float64(totalBet)
+	}
+	mainMean := 0.0
+	if r.MainWinTimes > 0 {
+		mainMean = float64(r.MainWin) / float64(r.MainWinTimes) / float64(r.SingleTotalBet)
+	}
+	freeMean := 0.0
+	freeSpinMean := 0.0
+	if SpecialGameTotalEnterTimes > 0 {
+		freeMean = float64(SpecialGameTotalWin) / float64(SpecialGameTotalEnterTimes) / float64(r.SingleTotalBet)
+		freeSpinMean = float64(SpecialGameTotalSpinTimes) / float64(SpecialGameTotalEnterTimes)
+	}
+	normalFGMean := 0.0
+	if r.SpecialGameEnterTimes[FG_TYPE_NORMAL] > 0 {
+		normalFGMean = float64(r.SpecialGameWin[FG_TYPE_NORMAL]) / float64(r.SpecialGameEnterTimes[FG_TYPE_NORMAL]) / float64(r.SingleTotalBet)
+	}
+	goldenFGMean := 0.0
+	if r.SpecialGameEnterTimes[FG_TYPE_GOLDEN] > 0 {
+		goldenFGMean = float64(r.SpecialGameWin[FG_TYPE_GOLDEN]) / float64(r.SpecialGameEnterTimes[FG_TYPE_GOLDEN]) / float64(r.SingleTotalBet)
+	}
+	normalTopUpMean := 0.0
+	if r.SpecialGameEnterTimes[FG_TYPE_NORMAL_TOPUP] > 0 {
+		normalTopUpMean = float64(r.SpecialGameWin[FG_TYPE_NORMAL_TOPUP]) / float64(r.SpecialGameEnterTimes[FG_TYPE_NORMAL_TOPUP]) / float64(r.SingleTotalBet)
+	}
+	goldenTopUpMean := 0.0
+	if r.SpecialGameEnterTimes[FG_TYPE_GOLDEN_TOPUP] > 0 {
+		goldenTopUpMean = float64(r.SpecialGameWin[FG_TYPE_GOLDEN_TOPUP]) / float64(r.SpecialGameEnterTimes[FG_TYPE_GOLDEN_TOPUP]) / float64(r.SingleTotalBet)
+	}
+	builder.WriteString(fmt.Sprintf("%10s - %10.1f %10.1f %10.1f %10.1f %10.1f %10.1f %10.1f %10.1f\n",
 		"Mean",
-		float64(r.TotalWin)/float64(totalBet),
-		float64(r.MainWin)/float64(r.MainWinTimes)/float64(r.SingleTotalBet),
-		float64(SpecialGameTotalWin)/float64(SpecialGameTotalEnterTimes)/float64(r.SingleTotalBet),
-		float64(SpecialGameTotalSpinTimes)/float64(SpecialGameTotalEnterTimes),
+		totalMean,
+		mainMean,
+		freeMean,
+		normalFGMean,
+		goldenFGMean,
+		normalTopUpMean,
+		goldenTopUpMean,
+		freeSpinMean,
 	))
-	builder.WriteString(fmt.Sprintf("%10s - %10.1f %10s %10.1f\n",
+	builder.WriteString(fmt.Sprintf("%10s - %10.1f %10s %10.1f %10s %10s %10s %10s %10s\n",
 		"S.D.",
 		float64(SD)/float64(r.SingleTotalBet),
 		"-",
 		float64(SpecialGameTotal_SD)/float64(r.SingleTotalBet),
+		"-",
+		"-",
+		"-",
+		"-",
+		"-",
 	))
 
-	// FreeGame初始SC顆數統計
-	builder.WriteString("********** FreeGame進入時初始SC顆數統計 **********\n")
+	// 以下統計為舊FG系統使用，新FG系統不需要，暫時註解
+	/*
+		// FreeGame初始SC顆數統計
+		builder.WriteString("********** FreeGame進入時初始SC顆數統計 **********\n")
+		...
+	*/
 
-	// 計算總初始樣本數
-	totalInitialSamples := int64(0)
-	for i := 0; i < len(r.InitialSCCount); i++ {
-		totalInitialSamples += r.InitialSCCount[i]
-	}
-
-	if totalInitialSamples > 0 {
-		// 橫向表格顯示6~15個元素的統計
-		builder.WriteString(fmt.Sprintf("%-10s", "顆數"))
-		for i := 6; i <= 15; i++ {
-			builder.WriteString(fmt.Sprintf("%8d", i))
-		}
-		builder.WriteString(fmt.Sprintf("%10s\n", "6~15總計"))
-
-		// 顯示比例
-		builder.WriteString(fmt.Sprintf("%-10s", "比例(%)"))
-		initialCount6to15 := int64(0)
-		for i := 6; i <= 15; i++ {
-			percentage := float64(r.InitialSCCount[i]) / float64(totalInitialSamples) * 100
-			builder.WriteString(fmt.Sprintf("%7.2f%%", percentage))
-			initialCount6to15 += r.InitialSCCount[i]
-		}
-		initialPercentage6to15 := float64(initialCount6to15) / float64(totalInitialSamples) * 100
-		builder.WriteString(fmt.Sprintf("%9.2f%%\n", initialPercentage6to15))
-
-	} else {
-		builder.WriteString("尚無FreeGame進入數據\n")
-	}
-
-	// FreeGame結束時reel_data正值元素統計
-	builder.WriteString("********** FreeGame結束時SC顆數統計 **********\n")
-
-	// 計算總樣本數
-	totalSamples := int64(0)
-	for i := 0; i < len(r.ReelDataPositiveCount); i++ {
-		totalSamples += r.ReelDataPositiveCount[i]
-	}
-
-	if totalSamples > 0 {
-		// builder.WriteString(fmt.Sprintf("總樣本數: %d\n", totalSamples))
-
-		// 橫向表格顯示6~15個元素的統計
-		builder.WriteString(fmt.Sprintf("%-10s", "顆數"))
-		for i := 6; i <= 15; i++ {
-			builder.WriteString(fmt.Sprintf("%8d", i))
-		}
-		builder.WriteString(fmt.Sprintf("%10s\n", "6~15總計"))
-
-		// 顯示比例
-		builder.WriteString(fmt.Sprintf("%-10s", "比例(%)"))
-		count6to15 := int64(0)
-		for i := 6; i <= 15; i++ {
-			percentage := float64(r.ReelDataPositiveCount[i]) / float64(totalSamples) * 100
-			builder.WriteString(fmt.Sprintf("%7.2f%%", percentage))
-			count6to15 += r.ReelDataPositiveCount[i]
-		}
-		percentage6to15 := float64(count6to15) / float64(totalSamples) * 100
-		builder.WriteString(fmt.Sprintf("%9.2f%%\n", percentage6to15))
-
-	} else {
-		builder.WriteString("尚無FreeGame結束數據\n")
-	}
-
-	// FreeGame開始時滿輪數統計
-	builder.WriteString("********** FreeGame開始時滿輪數統計 **********\n")
-
-	// 計算總初始FreeGame次數
-	totalInitialFreeGames := int64(0)
-	for i := 0; i < len(r.InitialFullReelCount); i++ {
-		totalInitialFreeGames += r.InitialFullReelCount[i]
-	}
-
-	if totalInitialFreeGames > 0 {
-		// 橫向顯示滿輪數
-		builder.WriteString("滿輪數")
-		for i := 0; i < len(r.InitialFullReelCount); i++ {
-			builder.WriteString(fmt.Sprintf("%8d", i))
-		}
-		builder.WriteString("\n")
-
-		// 橫向顯示比例
-		builder.WriteString("比例  ")
-		for i := 0; i < len(r.InitialFullReelCount); i++ {
-			percentage := float64(r.InitialFullReelCount[i]) / float64(totalInitialFreeGames) * 100
-			builder.WriteString(fmt.Sprintf("%7.2f%%", percentage))
-		}
-		builder.WriteString("\n")
-	} else {
-		builder.WriteString("尚無FreeGame開始數據\n")
-	}
-
-	// FreeGame結束時滿輪數統計
-	builder.WriteString("********** FreeGame結束時滿輪數統計 **********\n")
-
-	// 計算總FreeGame次數
-	totalFreeGames := int64(0)
-	for i := 0; i < len(r.FullReelCount); i++ {
-		totalFreeGames += r.FullReelCount[i]
-	}
-
-	if totalFreeGames > 0 {
-		// builder.WriteString(fmt.Sprintf("總FreeGame次數: %d\n", totalFreeGames))
-
-		// 橫向顯示滿輪數
-		builder.WriteString("滿輪數")
-		for i := 0; i < len(r.FullReelCount); i++ {
-			builder.WriteString(fmt.Sprintf("%8d", i))
-		}
-		builder.WriteString("\n")
-
-		// 橫向顯示比例
-		builder.WriteString("比例  ")
-		for i := 0; i < len(r.FullReelCount); i++ {
-			percentage := float64(r.FullReelCount[i]) / float64(totalFreeGames) * 100
-			builder.WriteString(fmt.Sprintf("%7.2f%%", percentage))
-		}
-		builder.WriteString("\n")
-	} else {
-		builder.WriteString("尚無FreeGame結束數據\n")
-	}
+	// FreeGame開始時滿輪數統計（舊系統，暫時註解）
+	/*
+	 */
 
 	// Wild殘留局數統計
 	builder.WriteString("********** MainGame Wild殘留局數統計 **********\n")

@@ -3,6 +3,7 @@ package game_process
 import (
 	"FastTest/chance"
 	"FastTest/check"
+	"FastTest/check_ways"
 	"FastTest/jackpot"
 	"FastTest/line_data"
 	"FastTest/odds"
@@ -20,20 +21,23 @@ const (
 	// Trigger ID
 	NONE_TRIGGER = 0
 	// SYMBOL ID
-	SYMBOL_EMPTY     = -1
-	SYMBOL_WILD      = 1
-	SYMBOL_SCATTER   = 2
-	SYMBOL_WILD_BLUE = 3
-	SYMBOL_WILD_RED  = 4
-	SYMBOL_MYS       = 5
-	SYMBOL_M1        = 11
-	SYMBOL_M2        = 12
-	SYMBOL_M3        = 13
-	SYMBOL_M4        = 14
-	SYMBOL_M5        = 15
-	SYMBOL_FA        = 21
-	SYMBOL_FK        = 22
-	SYMBOL_FQ        = 23
+	SYMBOL_EMPTY          = -1
+	SYMBOL_WILD           = 1
+	SYMBOL_SCATTER        = 2 // 紅色Scatter
+	SYMBOL_MYS            = 99
+	SYMBOL_SCATTER_GOLDEN = 6 // 金色Scatter
+	SYMBOL_M1             = 11
+	SYMBOL_M2             = 12
+	SYMBOL_M3             = 13
+	SYMBOL_M4             = 14
+	SYMBOL_M5             = 15
+	SYMBOL_FA             = 21
+	SYMBOL_FK             = 22
+	SYMBOL_FQ             = 23
+	// 節節高專用符號
+	SYMBOL_RED_PLATE   = 101 // 紅盤（MG轉出的SC+WILD變成的）
+	SYMBOL_GOLD_PLATE  = 102 // 金盤（節節高轉出，吸收所有紅盤）
+	SYMBOL_GREEN_PLATE = 103 // 綠盤（節節高轉出，吸收所有紅盤+金盤+綠盤）
 
 	JACKPOT_INDEX_MINI    = 0
 	JACKPOT_INDEX_MINOR   = 1
@@ -41,31 +45,52 @@ const (
 	JACKPOT_INDEX_GRAND   = 3
 	JACKPOT_INDEX_FORTUNE = 4
 
-	MULTIPLE_RECORD_TYPE_TOTAL = 0
-	MULTIPLE_RECORD_TYPE_MAIN  = 1
-	MULTIPLE_RECORD_TYPE_FREE  = 2
+	MULTIPLE_RECORD_TYPE_TOTAL        = 0
+	MULTIPLE_RECORD_TYPE_MAIN         = 1
+	MULTIPLE_RECORD_TYPE_FREE         = 2
+	MULTIPLE_RECORD_TYPE_NORMAL_FG    = 3
+	MULTIPLE_RECORD_TYPE_GOLDEN_FG    = 4
+	MULTIPLE_RECORD_TYPE_NORMAL_TOPUP = 5
+	MULTIPLE_RECORD_TYPE_GOLDEN_TOPUP = 6
 
-	PercentileRecordTypeTotal       = 0
-	PercentileRecordTypeMain        = 1
-	PercentileRecordTypeFree        = 2
-	PercentileRecordTypeFreeSpinNum = 3
+	PercentileRecordTypeTotal           = 0
+	PercentileRecordTypeMain            = 1
+	PercentileRecordTypeFree            = 2
+	PercentileRecordTypeFreeSpinNum     = 3
+	PercentileRecordTypeFreeNormalFG    = 4
+	PercentileRecordTypeFreeGoldenFG    = 5
+	PercentileRecordTypeFreeNormalTopUp = 6
+	PercentileRecordTypeFreeGoldenTopUp = 7
 
-	upgradechoose = 0
-	doublechoose  = 1
+	// Free Game 類型
+	FG_TYPE_NORMAL       = 0 // 一般FG（3X5，單盤）
+	FG_TYPE_GOLDEN       = 1 // 黃金FG（6X5，單盤）
+	FG_TYPE_NORMAL_TOPUP = 2 // 一般節節高（3X5，單盤）
+	FG_TYPE_GOLDEN_TOPUP = 3 // 黃金節節高（3X5，雙盤）
 
-	FREE_REEL_AMOUNT = 5
-	FREE_REEL_LENGTH = 3
+	// Free Game 盤面大小
+	NORMAL_FG_REEL_AMOUNT = 5 // 一般FG: 5輪
+	NORMAL_FG_REEL_LENGTH = 3 // 一般FG: 3行
+	GOLDEN_FG_REEL_AMOUNT = 5 // 黃金FG: 5輪
+	GOLDEN_FG_REEL_LENGTH = 6 // 黃金FG: 6行
+	TOPUP_REEL_AMOUNT     = 5 // 節節高: 5輪
+	TOPUP_REEL_LENGTH     = 3 // 節節高: 3行（一般和黃金都是3X5）
 
-	FREE_GAME_ID_ultra  = 0
-	FREE_GAME_ID_super  = 1
-	FREE_GAME_ID_normal = 2
-	FREE_GAME_ID_weak   = 3
+	// Free Game 強弱組
+	FG_GROUP_NORMAL = 0
+	FG_GROUP_SUPER  = 1
+
+	// 節節高轉出結果
+	TOPUP_RESULT_NONE  = 0 // 不轉出
+	TOPUP_RESULT_GOLD  = 1 // 金盤
+	TOPUP_RESULT_GREEN = 2 // 綠盤
 )
 
 var probSetting *odds.ProbSetting
 var dataRecorder *recorder.DataRecorder
 var jackpotManager *jackpot.JackpotManager
 var lineData [][]int = line_data.NewLineData().Common3X3
+var isStatsOnlyMode bool // 標記是否在統計模式下執行（不觸發JP）
 
 // InitGameProcess 初始化遊戲處理器的全域變數
 func InitGameProcess(mps *odds.ProbSetting, mdr *recorder.DataRecorder, mjm *jackpot.JackpotManager) {
@@ -90,12 +115,56 @@ func GameProcess(main_result *play_data.MainResult, playInfo *play_data.PlayInfo
 	dataRecorder.MultipleRecord(MULTIPLE_RECORD_TYPE_MAIN, main_result.TotalWin)
 	dataRecorder.PercentileRecord(PercentileRecordTypeMain, main_result.TotalWin)
 	SingleHandWin += main_result.TotalWin
+
+	// 記錄到腳本（檢查是否有觸發FG）
+	isTriggerFG := len(main_result.SpecialGame) > 0
+	fgType := ""
+	alternativeFGType := ""
+	if isTriggerFG && len(main_result.SpecialGame) > 0 {
+		// 實際執行的模式（SpecialGame[0]）
+		switch main_result.SpecialGame[0] {
+		case FG_TYPE_NORMAL:
+			fgType = "normal_fg"
+		case FG_TYPE_GOLDEN:
+			fgType = "golden_fg"
+		case FG_TYPE_NORMAL_TOPUP:
+			fgType = "normal_topup"
+		case FG_TYPE_GOLDEN_TOPUP:
+			fgType = "golden_topup"
+		}
+		// 另一種可能的選擇（SpecialGame[1]，如果存在）
+		if len(main_result.SpecialGame) > 1 {
+			switch main_result.SpecialGame[1] {
+			case FG_TYPE_NORMAL:
+				alternativeFGType = "normal_fg"
+			case FG_TYPE_GOLDEN:
+				alternativeFGType = "golden_fg"
+			case FG_TYPE_NORMAL_TOPUP:
+				alternativeFGType = "normal_topup"
+			case FG_TYPE_GOLDEN_TOPUP:
+				alternativeFGType = "golden_topup"
+			}
+		}
+	}
+	dataRecorder.RecordMainGameToScript(
+		main_result.RecordedReelData,
+		main_result.TotalWin,
+		isTriggerFG,
+		fgType,
+		alternativeFGType,
+		main_result.WildRemainRounds,
+		main_result.WildReSpin,
+		main_result.ScorePlace,
+	)
 	// FG
 	if len(main_result.SpecialGame) > 0 {
 		guarantee_count = 0
 		for i := 0; i < len(main_result.SpecialGame); i++ {
 			// 記錄不同類型fg的進去次數
 			// dataRecorder.SpecialGameAddEnterTime(main_result.SpecialGame[i])
+
+			// 設置統計模式標記（第二種模式只收集統計，不觸發JP）
+			isStatsOnlyMode = (i > 0)
 
 			freetotalWin := freeGameProcess(main_result, playInfo, main_result.SpecialGame[i])
 			if freetotalWin < 0 {
@@ -104,10 +173,18 @@ func GameProcess(main_result *play_data.MainResult, playInfo *play_data.PlayInfo
 			}
 			// dataRecorder.AddSpecialGameWinSquareSum(main_result.SpecialGame[i], freetotalWin)
 
-			dataRecorder.PercentileRecord(PercentileRecordTypeFree, freetotalWin)
-			SingleHandWin += freetotalWin
+			// 只有第一種模式（index 0）會影響總贏分和整體統計，避免JP亂掉
+			// 第二種模式（index 1）只收集該FG類型自己的統計數據
+			if i == 0 {
+				// 實際執行的模式：影響總贏分和整體統計
+				dataRecorder.PercentileRecord(PercentileRecordTypeFree, freetotalWin)
+				SingleHandWin += freetotalWin
+			}
+			// 兩種模式都會執行並記錄各自的統計數據（在各自的處理函數中已記錄）
 
 		}
+		// 重置統計模式標記
+		isStatsOnlyMode = false
 		// FreeGame結束後清除Wild殘留狀態，防止連續觸發
 		main_result.ClearWildState()
 	}
@@ -128,7 +205,6 @@ func GameProcess(main_result *play_data.MainResult, playInfo *play_data.PlayInfo
 func mainGameProcess(MainGameSetIndex int, main_result *play_data.MainResult, playInfo *play_data.PlayInfo, guarantee_count int) {
 	// 請在這邊寫MG的流程
 	var jackpotWin int64 = 0
-	var total_wild_symbols int = 0
 	//根據J0001 灌彩金池
 	jackpotManager.AccumulationValue(int64(dataRecorder.SingleTotalBet)) //有累積值jacpot時開啟
 
@@ -183,25 +259,38 @@ func mainGameProcess(MainGameSetIndex int, main_result *play_data.MainResult, pl
 				}
 
 				chance.CreaterReelDataEX(reel_data, spin_reel_data, REEL_AMOUNT, REEL_LENGTH, NONE_TRIGGER)
-				// fmt.Printf("new_reel_data:%v\n", reel_data)
 
-				//如果觸發WildReSpin，則wild停留次數減1
-				if main_result.NewWild {
-					main_result.WildReSpin = probSetting.WildReSpinNum - 1
+				// 根據上一手的結果設置本手的 WILD 狀態
+				if main_result.WildRemainRounds > 0 && main_result.WildReSpin == 0 {
+					if main_result.WildRemainRounds == 1 {
+						// 新的 WILD 組（上一手剛檢測到新 WILD），設置停留次數
+						main_result.WildReSpin = probSetting.WildReSpinNum - 1
+						main_result.NewWild = true
+					} else {
+						// WILD 已經完成所有 respin（WildRemainRounds > 1），記錄統計並清除狀態
+						dataRecorder.RecordWildReSpinCount(main_result.WildRemainRounds)
+						main_result.WildRemainRounds = 0
+						main_result.WildReSpin = 0
+						main_result.ReelData = [][]int{}
+						main_result.NewWild = false
+					}
+				} else {
+					main_result.NewWild = false
 				}
-				//如果wild停留次數大於0
+
+				//如果wild停留次數大於0，處理殘留
 				if main_result.WildReSpin > 0 {
 					main_result.WildReSpin--
 					// 如果有wild在場上，增加殘留局數計數
 					main_result.WildRemainRounds++
-					// 記錄 CreaterReelDataEX 生成的原始特殊符號位置
-					originalSpecialPositions := make(map[string]bool)
+					// 記錄 CreaterReelDataEX 生成的原始Wild位置
+					originalWildPositions := make(map[string]bool)
 					for reelIndex := 0; reelIndex < REEL_AMOUNT; reelIndex++ {
 						for posIndex := 0; posIndex < REEL_LENGTH; posIndex++ {
 							symbol := reel_data[reelIndex][posIndex]
-							if symbol == SYMBOL_WILD || symbol == SYMBOL_WILD_BLUE || symbol == SYMBOL_WILD_RED {
+							if symbol == SYMBOL_WILD {
 								key := fmt.Sprintf("%d-%d", reelIndex, posIndex)
-								originalSpecialPositions[key] = true
+								originalWildPositions[key] = true
 							}
 						}
 					}
@@ -209,68 +298,36 @@ func mainGameProcess(MainGameSetIndex int, main_result *play_data.MainResult, pl
 					// 記錄即將被替換的位置
 					replacedPositions := make(map[string]bool)
 
-					// 檢查 main_result.ReelData 是否包含特殊符號 (1:WILD, 3:WILD_BLUE, 4:WILD_RED)
+					// 檢查 main_result.ReelData 是否包含Wild符號
 					for reelIndex := 0; reelIndex < len(main_result.ReelData) && reelIndex < REEL_AMOUNT; reelIndex++ {
 						for posIndex := 0; posIndex < len(main_result.ReelData[reelIndex]) && posIndex < REEL_LENGTH; posIndex++ {
 							symbol := main_result.ReelData[reelIndex][posIndex]
-							// 如果是特殊符號 (1, 3, 4)，替換到 reel_data 中
-							if symbol == SYMBOL_WILD || symbol == SYMBOL_WILD_BLUE || symbol == SYMBOL_WILD_RED {
+							// 如果是Wild符號，替換到 reel_data 中
+							if symbol == SYMBOL_WILD {
 								key := fmt.Sprintf("%d-%d", reelIndex, posIndex)
 								replacedPositions[key] = true
 								reel_data[reelIndex][posIndex] = symbol
 							}
 						}
 					}
-					// 先假設沒有新的Wild符號
-					main_result.NewWild = false
-					// 檢查是否有新的特殊符號出現在非替換位置
-					for reelIndex := 0; reelIndex < REEL_AMOUNT; reelIndex++ {
-						for posIndex := 0; posIndex < REEL_LENGTH; posIndex++ {
-							symbol := reel_data[reelIndex][posIndex]
-							if symbol == SYMBOL_WILD || symbol == SYMBOL_WILD_BLUE || symbol == SYMBOL_WILD_RED {
-								key := fmt.Sprintf("%d-%d", reelIndex, posIndex)
-								// 如果這個位置有特殊符號，但不是被替換的位置，且在原始生成中也存在
-								if !replacedPositions[key] && originalSpecialPositions[key] {
-									main_result.NewWild = true
-									break
-								}
-							}
-						}
-						if main_result.NewWild {
-							break
+
+					// 檢查是否有新的Wild出現在非替換位置（從 CreaterReelDataEX 生成）
+					newWildDuringRespin := 0
+					for key := range originalWildPositions {
+						if !replacedPositions[key] {
+							newWildDuringRespin++
 						}
 					}
-				} else {
-					// 如果wild停留次數為0，檢查是否需要記錄殘留局數統計
-					if main_result.WildRemainRounds > 0 {
-						// 記錄wild殘留局數統計
-						dataRecorder.RecordWildReSpinCount(main_result.WildRemainRounds)
-						main_result.WildRemainRounds = 0 // 重置計數器
-					}
 
-					// 如果 ReelData 為空，則指派 reel_data
-					if len(main_result.ReelData) == 0 {
-						main_result.ReelData = reel_data
-					}
-
-					// 統一計算所有特殊符號總數
-					total_wild_symbols := 0
-					for i := 0; i < int(REEL_AMOUNT); i++ {
-						// 計算每個輪軸上的特殊符號數量
-						wild_num := tool_function.ContainsNum(reel_data[i], int(SYMBOL_WILD))
-						wild_blue_num := tool_function.ContainsNum(reel_data[i], int(SYMBOL_WILD_BLUE))
-						wild_red_num := tool_function.ContainsNum(reel_data[i], int(SYMBOL_WILD_RED))
-
-						// 加總所有特殊符號
-						total_wild_symbols += wild_num + wild_blue_num + wild_red_num
-					}
-
-					// fmt.Printf("total_wild_symbols:%v\n", total_wild_symbols)
-					if total_wild_symbols > 0 {
+					if newWildDuringRespin > 0 {
+						main_result.WildReSpin = probSetting.WildReSpinNum - 1
 						main_result.NewWild = true
-						// 如果這是新的wild，重新開始計數
-						main_result.WildRemainRounds = 1
 					}
+				}
+
+				// 如果 ReelData 為空，則指派 reel_data
+				if len(main_result.ReelData) == 0 {
+					main_result.ReelData = reel_data
 				}
 			}
 		}
@@ -279,9 +336,6 @@ func mainGameProcess(MainGameSetIndex int, main_result *play_data.MainResult, pl
 	// fmt.Printf("old_reel_data:%v\n", main_result.ReelData)
 	// fmt.Printf("main_result.NewWild:%v\n", main_result.NewWild)
 	// fmt.Printf("wildReSpin:%v\n", main_result.WildReSpin)
-
-	// Wild顏色轉換邏輯
-	processWildColorTransformation(main_result, reel_data)
 
 	// 替換神秘圖騰
 	_, mys_symbol := tool_function.GetResultByWeight(probSetting.MainGameMysteryResult, probSetting.MainGameMysteryWeight)
@@ -293,71 +347,48 @@ func mainGameProcess(MainGameSetIndex int, main_result *play_data.MainResult, pl
 		}
 	}
 
+	// 每一手都執行加貼 WILD 流程（依第 2/3/4 軸現有 WILD 數量調整權重）
+	processAddWildByReelCount(reel_data)
+
+	// 檢測這一手是否有新的WILD（在貼WILD之後檢測）
+	// 統一計算所有Wild符號總數
+	total_wild_symbols := 0
+	for i := 0; i < int(REEL_AMOUNT); i++ {
+		// 計算每個輪軸上的Wild數量
+		wild_num := tool_function.ContainsNum(reel_data[i], int(SYMBOL_WILD))
+		total_wild_symbols += wild_num
+	}
+
+	// 只有在沒有 WILD 殘留時（WildReSpin=0 且 WildRemainRounds=0）才檢測新 WILD
+	if main_result.WildReSpin == 0 && main_result.WildRemainRounds == 0 {
+		// 如果檢測到新 WILD，記錄這一手有 WILD
+		if total_wild_symbols > 0 {
+			main_result.WildRemainRounds = 1
+		}
+	} else if main_result.WildReSpin == 0 && main_result.WildRemainRounds > 0 {
+		// WILD 殘留的最後一手：WildReSpin=0 但 WildRemainRounds>0
+		// 檢查盤面是否還有 WILD，如果沒有 WILD 了就標記為需要清除
+		if total_wild_symbols == 0 {
+			// 不重置 WildRemainRounds，讓後面的邏輯在不保存 ReelData 時清除
+		} else {
+			// 還有 WILD，但是已經到了最後一手，不應該再延續
+			// 直接標記為結束，讓下一手清除狀態
+			// 不設置 WildRemainRounds=1，讓它保持當前值，下一手會清除
+		}
+	}
+
+	// 根據SC+WILD總數決定Scatter顏色
+	processScatterColorByCount(reel_data)
+
+	// 記錄當前盤面供腳本輸出與播放器使用
+	main_result.RecordedReelData = make([][]int, REEL_AMOUNT)
+	for i := 0; i < REEL_AMOUNT; i++ {
+		main_result.RecordedReelData[i] = make([]int, REEL_LENGTH)
+		copy(main_result.RecordedReelData[i], reel_data[i])
+	}
+
 	// fmt.Printf("mys_symbol:%v\n", mys_symbol)
 	// fmt.Printf("reel_data:%v\n", reel_data)
-
-	// 檢查reel_data是否同時存在1、3、4的無效組合
-	if checkInvalidWildCombination(reel_data) {
-		// 如果存在無效組合，需要重新處理
-		fmt.Printf("檢測到無效的Wild符號組合\n")
-	}
-
-	// 判斷 reel_data 是否包含符號 3 或 4
-	wildstate := -1
-	for i := 0; i < REEL_AMOUNT; i++ {
-		for j := 0; j < REEL_LENGTH; j++ {
-			if reel_data[i][j] == SYMBOL_WILD_BLUE {
-				wildstate = SYMBOL_WILD_BLUE
-				break
-			} else if reel_data[i][j] == SYMBOL_WILD_RED {
-				wildstate = SYMBOL_WILD_RED
-				break
-			}
-		}
-		if wildstate != -1 {
-			break
-		}
-	}
-
-	if wildstate != -1 {
-		// 記錄wild符號出現統計
-		if wildstate == SYMBOL_WILD_BLUE {
-			dataRecorder.RecordWildAppearance(0) // 0 代表藍色
-		} else if wildstate == SYMBOL_WILD_RED {
-			dataRecorder.RecordWildAppearance(1) // 1 代表紅色
-		}
-
-		jackpotWin += processWildStateJackpot(wildstate, playInfo.TotalBet)
-		if jackpotWin > 0 {
-			// fmt.Printf("jackpotWin: %d\n", jackpotWin)
-		}
-	}
-
-	for i := 0; i < int(REEL_AMOUNT); i++ {
-		// 計算每個輪軸上的特殊符號數量
-		wild_num := tool_function.ContainsNum(reel_data[i], int(SYMBOL_WILD))
-		wild_blue_num := tool_function.ContainsNum(reel_data[i], int(SYMBOL_WILD_BLUE))
-		wild_red_num := tool_function.ContainsNum(reel_data[i], int(SYMBOL_WILD_RED))
-
-		// 加總所有特殊符號
-		total_wild_symbols += wild_num + wild_blue_num + wild_red_num
-	}
-
-	// 記錄MainGame中wild符號出現的情況（包含新轉出和殘留的）
-	hasWildInMainGame := total_wild_symbols > 0
-	dataRecorder.RecordMainGameWildAppearance(hasWildInMainGame)
-	if total_wild_symbols == 0 && probSetting.KillState {
-		kill := tool_function.GetResultByGate(probSetting.KillGate)
-		if kill {
-			reel_data = [][]int{
-				{SYMBOL_M1, SYMBOL_M1, SYMBOL_M1},
-				{SYMBOL_M2, SYMBOL_M2, SYMBOL_M2},
-				{SYMBOL_M3, SYMBOL_M3, SYMBOL_M3},
-				{SYMBOL_M4, SYMBOL_M4, SYMBOL_M4},
-				{SYMBOL_M5, SYMBOL_M5, SYMBOL_M5},
-			}
-		}
-	}
 
 	//確認贏分
 	check.GameCheck(main_result, reel_data, probSetting, dataRecorder, REEL_LENGTH, REEL_AMOUNT, lineData, is_guarantee)
@@ -366,237 +397,320 @@ func mainGameProcess(MainGameSetIndex int, main_result *play_data.MainResult, pl
 	// 記錄新Wild出現頻率
 	dataRecorder.RecordNewWildAppearance(main_result.NewWild)
 
+	// 計算線獎後,檢查盤面是否有Wild,有的話過Gate拿彩金
+	jackpotWin += processSimpleWildJackpot(reel_data)
+
+	// 先檢查盤面上是否有金色SC，決定WILD分數使用哪套權重
+	hasGoldenScatter := false
+	for i := 0; i < REEL_AMOUNT; i++ {
+		for j := 0; j < REEL_LENGTH; j++ {
+			if reel_data[i][j] == SYMBOL_SCATTER_GOLDEN {
+				hasGoldenScatter = true
+				break
+			}
+		}
+		if hasGoldenScatter {
+			break
+		}
+	}
+
 	//檢查SS與wild給予分數
 	for i := 0; i < REEL_AMOUNT; i++ {
 		for j := 0; j < REEL_LENGTH; j++ {
-			if reel_data[i][j] == SYMBOL_SCATTER || reel_data[i][j] == SYMBOL_WILD_BLUE || reel_data[i][j] == SYMBOL_WILD_RED {
-				_, symbolScore := tool_function.GetResultByWeight(probSetting.MainGameSymbolScoreResult, probSetting.MainGameSymbolScoreWeight)
-				score := symbolScore * playInfo.LineBet
-				main_result.ScorePlace[i][j] = score
+			symbol := reel_data[i][j]
+			var symbolScore int
+
+			// 根據不同符號使用不同的權重表
+			if symbol == SYMBOL_SCATTER {
+				// 紅Scatter使用紅色權重表
+				_, symbolScore = tool_function.GetResultByWeight(probSetting.MainGameRedScatterScoreResult, probSetting.MainGameRedScatterScoreWeight)
+			} else if symbol == SYMBOL_SCATTER_GOLDEN {
+				// 金Scatter使用金色權重表
+				_, symbolScore = tool_function.GetResultByWeight(probSetting.MainGameGoldenScatterScoreResult, probSetting.MainGameGoldenScatterScoreWeight)
+			} else if symbol == SYMBOL_WILD {
+				// Wild根據盤面上是否有金色SC來決定使用哪套權重
+				if hasGoldenScatter {
+					// 有金色SC，使用金色WILD權重表
+					_, symbolScore = tool_function.GetResultByWeight(probSetting.MainGameWildScoreResult, probSetting.MainGameWildScoreWeightGolden)
+				} else {
+					// 沒有金色SC（紅色或只有WILD），使用紅色WILD權重表
+					_, symbolScore = tool_function.GetResultByWeight(probSetting.MainGameWildScoreResult, probSetting.MainGameWildScoreWeight)
+				}
+			} else {
+				continue // 不是特殊符號,跳過
 			}
+
+			score := symbolScore * playInfo.LineBet
+			main_result.ScorePlace[i][j] = score
 		}
+	}
+
+	// 判斷是否進入FG，以及進入哪種FG
+	determineFreeGameType(main_result, reel_data)
+
+	// 更新 main_result.ReelData 為當前處理完的最終盤面（用於下一手 WILD 殘留）
+	// 當 WildReSpin > 0（還在停留中）或 WildRemainRounds > 0（剛檢測到新 WILD）時保存
+	if main_result.WildReSpin > 0 || main_result.WildRemainRounds > 0 {
+		main_result.ReelData = make([][]int, REEL_AMOUNT)
+		for i := 0; i < REEL_AMOUNT; i++ {
+			main_result.ReelData[i] = make([]int, REEL_LENGTH)
+			copy(main_result.ReelData[i], reel_data[i])
+		}
+	} else {
+		// WildReSpin=0 且 WildRemainRounds=0，完全沒有 WILD，清空
+		main_result.ReelData = [][]int{}
 	}
 
 	// fmt.Printf("main_result.SpecialGame:%v\n", main_result.SpecialGame)
 }
 
-// processWildColorTransformation 處理Wild符號顏色轉換邏輯
-func processWildColorTransformation(main_result *play_data.MainResult, reel_data [][]int) {
-	// 檢查 main_result.ReelData 是否存在符號 3 或 4
-	var existingWildColor int = 0
-	for i := 0; i < len(main_result.ReelData) && i < REEL_AMOUNT; i++ {
-		for j := 0; j < len(main_result.ReelData[i]) && j < REEL_LENGTH; j++ {
-			symbol := main_result.ReelData[i][j]
-			if symbol == SYMBOL_WILD_BLUE || symbol == SYMBOL_WILD_RED {
-				existingWildColor = symbol
-				break
-			}
-		}
-		if existingWildColor != 0 {
-			break
-		}
-	}
+// determineFreeGameType 判斷進入哪種Free Game
+func determineFreeGameType(main_result *play_data.MainResult, reel_data [][]int) {
+	// 計算盤面上WILD+SC的總數
+	wildCount := 0
+	scatterRedCount := 0
+	scatterGoldenCount := 0
 
-	// 檢查當前 reel_data 是否有普通Wild符號(1)需要處理
-	hasWildInCurrentReel := false
 	for i := 0; i < REEL_AMOUNT; i++ {
 		for j := 0; j < REEL_LENGTH; j++ {
-			if reel_data[i][j] == SYMBOL_WILD {
-				hasWildInCurrentReel = true
+			symbol := reel_data[i][j]
+			if symbol == SYMBOL_WILD {
+				wildCount++
+			} else if symbol == SYMBOL_SCATTER {
+				scatterRedCount++
+			} else if symbol == SYMBOL_SCATTER_GOLDEN {
+				scatterGoldenCount++
+			}
+		}
+	}
+
+	totalSpecialCount := wildCount + scatterRedCount + scatterGoldenCount
+
+	// 判斷是否達到進入FG條件（6顆以上）
+	if totalSpecialCount < probSetting.EnterFreeGameGate {
+		return // 未達條件，不進入FG
+	}
+
+	// 記錄進入免費遊戲時的SC+WILD顆數
+	dataRecorder.RecordEnterFreeGameSymbolCount(totalSpecialCount)
+
+	// 清空之前的SpecialGame記錄
+	main_result.SpecialGame = []int{}
+
+	// 根據開關決定實際進入的模式（避免JP亂掉）
+	// FreeGameMode: 0=FG模式, 1=節節高模式
+	var actualFGType int
+	var statsFGType int // 用於收集統計的另一種模式
+
+	if scatterGoldenCount > 0 {
+		// 有金色SC，進入黃金系列
+		if probSetting.FreeGameMode == 0 {
+			// FG模式：實際進入黃金FG，統計模式用黃金節節高
+			actualFGType = FG_TYPE_GOLDEN
+			statsFGType = FG_TYPE_GOLDEN_TOPUP
+		} else {
+			// 節節高模式：實際進入黃金節節高，統計模式用黃金FG
+			actualFGType = FG_TYPE_GOLDEN_TOPUP
+			statsFGType = FG_TYPE_GOLDEN
+		}
+	} else if scatterRedCount > 0 {
+		// 有紅色SC，進入一般系列
+		if probSetting.FreeGameMode == 0 {
+			// FG模式：實際進入一般FG，統計模式用一般節節高
+			actualFGType = FG_TYPE_NORMAL
+			statsFGType = FG_TYPE_NORMAL_TOPUP
+		} else {
+			// 節節高模式：實際進入一般節節高，統計模式用一般FG
+			actualFGType = FG_TYPE_NORMAL_TOPUP
+			statsFGType = FG_TYPE_NORMAL
+		}
+	} else {
+		// 只有WILD沒有SC，視為一般系列
+		if probSetting.FreeGameMode == 0 {
+			// FG模式：實際進入一般FG，統計模式用一般節節高
+			actualFGType = FG_TYPE_NORMAL
+			statsFGType = FG_TYPE_NORMAL_TOPUP
+		} else {
+			// 節節高模式：實際進入一般節節高，統計模式用一般FG
+			actualFGType = FG_TYPE_NORMAL_TOPUP
+			statsFGType = FG_TYPE_NORMAL
+		}
+	}
+
+	// 只加入實際執行的模式到SpecialGame（會觸發JP）
+	main_result.SpecialGame = append(main_result.SpecialGame, actualFGType)
+	// 記錄統計模式（用於後續執行收集統計）
+	main_result.SpecialGame = append(main_result.SpecialGame, statsFGType)
+}
+
+// processAddWildByReelCount 根據第2、3、4輪原有WILD數量決定貼WILD
+func processAddWildByReelCount(reel_data [][]int) {
+	// 只處理第2、3、4輪 (索引1、2、3)
+	targetReels := []int{1, 2, 3}
+
+	for _, reelIndex := range targetReels {
+		// 計算該輪目前有幾顆WILD
+		wildCount := 0
+		for pos := 0; pos < REEL_LENGTH; pos++ {
+			if reel_data[reelIndex][pos] == SYMBOL_WILD {
+				wildCount++
+			}
+		}
+
+		// 如果已經3顆WILD,不再貼
+		if wildCount >= 3 {
+			continue
+		}
+
+		// 根據原有WILD數量選擇權重表 (權重表索引: reelIndex-1, 因為第2輪對應索引0)
+		weightIndex := reelIndex - 1
+		if weightIndex < 0 || weightIndex >= len(probSetting.MainGameAddWildByReelCountWeight) {
+			continue
+		}
+
+		// 確保wildCount在合理範圍內
+		if wildCount < 0 || wildCount >= len(probSetting.MainGameAddWildByReelCountWeight[weightIndex]) {
+			continue
+		}
+
+		// 根據原有WILD數量取得對應權重表
+		weights := probSetting.MainGameAddWildByReelCountWeight[weightIndex][wildCount]
+
+		// 決定要貼幾顆WILD
+		_, addWildCount := tool_function.GetResultByWeight(
+			probSetting.MainGameAddWildByReelCountResult,
+			weights,
+		)
+
+		// 如果不貼WILD,跳過
+		if addWildCount == 0 {
+			continue
+		}
+
+		// 收集該輪中非WILD的位置
+		availablePositions := []int{}
+		for pos := 0; pos < REEL_LENGTH; pos++ {
+			if reel_data[reelIndex][pos] != SYMBOL_WILD {
+				availablePositions = append(availablePositions, pos)
+			}
+		}
+
+		// 如果沒有可貼的位置,跳過
+		if len(availablePositions) == 0 {
+			continue
+		}
+
+		// 隨機打亂位置順序
+		rand.Shuffle(len(availablePositions), func(i, j int) {
+			availablePositions[i], availablePositions[j] = availablePositions[j], availablePositions[i]
+		})
+
+		// 貼WILD (最多貼到該輪滿3顆WILD)
+		actualAddCount := addWildCount
+		if wildCount+actualAddCount > 3 {
+			actualAddCount = 3 - wildCount
+		}
+		if actualAddCount > len(availablePositions) {
+			actualAddCount = len(availablePositions)
+		}
+
+		for i := 0; i < actualAddCount; i++ {
+			pos := availablePositions[i]
+			reel_data[reelIndex][pos] = SYMBOL_WILD
+		}
+	}
+}
+
+// processScatterColorByCount 根據SC+WILD總數決定Scatter顏色
+func processScatterColorByCount(reel_data [][]int) {
+	// 計算盤面上SC+WILD的總數
+	totalCount := 0
+	scatterCount := 0
+
+	for i := 0; i < REEL_AMOUNT; i++ {
+		for j := 0; j < REEL_LENGTH; j++ {
+			symbol := reel_data[i][j]
+			if symbol == SYMBOL_SCATTER {
+				scatterCount++
+				totalCount++
+			} else if symbol == SYMBOL_WILD {
+				totalCount++
+			}
+		}
+	}
+
+	// 如果沒有Scatter,則不執行轉換
+	if scatterCount == 0 {
+		return
+	}
+
+	// 確保totalCount在權重表範圍內
+	if totalCount >= len(probSetting.MainGameScatterColorByCountWeight) {
+		totalCount = len(probSetting.MainGameScatterColorByCountWeight) - 1
+	}
+
+	// 根據SC+WILD總數選擇對應的權重表決定Scatter顏色 (2:紅Scatter, 6:金Scatter)
+	_, scatterColor := tool_function.GetResultByWeight(
+		probSetting.MainGameScatterColorByCountResult,
+		probSetting.MainGameScatterColorByCountWeight[totalCount],
+	)
+
+	// 將所有Scatter(符號2)轉換為對應顏色
+	for i := 0; i < REEL_AMOUNT; i++ {
+		for j := 0; j < REEL_LENGTH; j++ {
+			if reel_data[i][j] == SYMBOL_SCATTER {
+				reel_data[i][j] = scatterColor
+			}
+		}
+	}
+}
+
+// processSimpleWildJackpot 簡化的Wild彩金邏輯:盤面有Wild就過Gate拿彩金
+func processSimpleWildJackpot(reel_data [][]int) int64 {
+	// 檢查盤面是否有Wild
+	hasWild := false
+	for i := 0; i < REEL_AMOUNT; i++ {
+		for j := 0; j < REEL_LENGTH; j++ {
+			symbol := reel_data[i][j]
+			if symbol == SYMBOL_WILD {
+				hasWild = true
 				break
 			}
 		}
-		if hasWildInCurrentReel {
+		if hasWild {
 			break
 		}
 	}
 
-	// 根據條件進行轉換
-	var targetWildColor int = 0
-
-	if existingWildColor != 0 {
-		// 情況1: main_result.ReelData 存在 3 或 4，使用相同顏色
-		targetWildColor = existingWildColor
-	} else if hasWildInCurrentReel {
-		// 情況2: main_result.ReelData 不存在 3 或 4，但當前有Wild符號，根據權重抽取
-		_, wildColor := tool_function.GetResultByWeight(
-			probSetting.MainGameWildColorresult,
-			probSetting.MainGameWildColorWeight,
-		)
-		targetWildColor = wildColor
-	}
-	// 情況3: 兩者都沒有Wild相關符號，不做任何處理 (targetWildColor = 0)
-
-	// 執行轉換
-	if targetWildColor != 0 && hasWildInCurrentReel {
-		for i := 0; i < REEL_AMOUNT; i++ {
-			for j := 0; j < REEL_LENGTH; j++ {
-				if reel_data[i][j] == SYMBOL_WILD {
-					reel_data[i][j] = targetWildColor
-				}
-			}
-		}
-	}
-}
-
-// processWildStateJackpot 處理Wild狀態的彩金邏輯
-func processWildStateJackpot(wildstate int, totalBet int) int64 {
-	switch wildstate {
-	case SYMBOL_WILD_BLUE:
-		return processBlueWildJackpot(totalBet)
-	case SYMBOL_WILD_RED:
-		return processRedWildJackpot(totalBet)
-	default:
+	// 如果沒有Wild,不給彩金
+	if !hasWild {
 		return 0
 	}
-}
 
-// processBlueWildJackpot 處理藍色WILD的彩金邏輯
-func processBlueWildJackpot(totalBet int) int64 {
-	// 按優先順序檢查彩金：Grand -> Major -> Minor -> Mini
+	// 從Fortune開始依序過Gate,直到Mini (由大到小)
+	// Fortune -> Grand -> Major -> Minor -> Mini
 	jackpotOrder := []struct {
 		index     int
 		weightIdx int
-		threshold int
 	}{
-		{JACKPOT_INDEX_GRAND, 3, 1},
-		{JACKPOT_INDEX_MAJOR, 2, 1},
-		{JACKPOT_INDEX_MINOR, 1, 1},
-		{JACKPOT_INDEX_MINI, 0, 1},
-		// {JACKPOT_INDEX_MINI, 0, 1},
-		// {JACKPOT_INDEX_MINOR, 1, 1},
-		// {JACKPOT_INDEX_MAJOR, 2, 1},
-		// {JACKPOT_INDEX_GRAND, 3, totalBet},
+		{JACKPOT_INDEX_FORTUNE, 4}, // Fortune
+		{JACKPOT_INDEX_GRAND, 3},   // Grand
+		{JACKPOT_INDEX_MAJOR, 2},   // Major
+		{JACKPOT_INDEX_MINOR, 1},   // Minor
+		{JACKPOT_INDEX_MINI, 0},    // Mini
 	}
 
 	for _, jp := range jackpotOrder {
-		if checkJackpotGate(jp.weightIdx, jp.threshold) {
-			// 藍色流程：只要實際領到一次JP，才記錄觸發
-			dataRecorder.RecordWildJackpotTrigger(0)
-			dataRecorder.RecordFlowTrigger("BlueJackpot")
-			dataRecorder.RecordFlowTrigger("TotalJackpot")
-			return awardWildJackpot(0, jp.index)
-		}
-	}
-	return 0
-}
-
-// processRedWildJackpot 處理紅色WILD的彩金邏輯
-func processRedWildJackpot(totalBet int) int64 {
-
-	_, pickType := tool_function.GetResultByWeight(probSetting.JackpotchoosetypeResult, probSetting.JackpotchoosetypeWeight)
-
-	switch pickType {
-	case doublechoose:
-		return processDoubleChooseStrategy(totalBet)
-	case upgradechoose:
-		return processUpgradeChooseStrategy(totalBet)
-	default:
-		return 0
-	}
-}
-
-// processDoubleChooseStrategy 處理雙重選擇策略
-func processDoubleChooseStrategy(totalBet int) int64 {
-	var totalWin int64 = 0
-
-	// 檢查Grand gate
-	awardedOnce := false
-	if checkJackpotGate(3, 1) {
-		// 中Grand後抽取額外彩金
-		if !awardedOnce {
-			dataRecorder.RecordWildJackpotTrigger(1)
-			dataRecorder.RecordFlowTrigger("RedJackpot")
-			dataRecorder.RecordFlowTrigger("RedDouble")
-			dataRecorder.RecordFlowTrigger("TotalJackpot")
-			awardedOnce = true
-		}
-		totalWin += awardRedJackpot(doublechoose, JACKPOT_INDEX_GRAND)
-		pickAgainIndex, _ := tool_function.GetResultByWeight(probSetting.JackpotMultiple, probSetting.JackpotAgainWeight)
-		totalWin += awardRedJackpot(doublechoose, pickAgainIndex)
-	} else {
-		// 沒中Grand，執行基礎彩金 + 可能的Grand策略
-		winFromBasic := processBasicJackpotWithGrandCheckRed(doublechoose, 1)
-		if winFromBasic > 0 && !awardedOnce {
-			dataRecorder.RecordWildJackpotTrigger(1)
-			dataRecorder.RecordFlowTrigger("RedJackpot")
-			dataRecorder.RecordFlowTrigger("RedDouble")
-			dataRecorder.RecordFlowTrigger("TotalJackpot")
-			awardedOnce = true
-		}
-		totalWin += winFromBasic
-	}
-
-	return totalWin
-}
-
-// processUpgradeChooseStrategy 處理升級選擇策略
-func processUpgradeChooseStrategy(totalBet int) int64 {
-	// 按優先順序檢查彩金：Fortune -> Grand -> Major -> Minor
-	jackpotOrder := []struct {
-		index     int
-		weightIdx int
-		threshold int
-	}{
-		{JACKPOT_INDEX_FORTUNE, 4, 1},
-		{JACKPOT_INDEX_GRAND, 3, 1},
-		{JACKPOT_INDEX_MAJOR, 2, 1},
-		{JACKPOT_INDEX_MINOR, 1, 1},
-	}
-
-	for _, jp := range jackpotOrder {
-		if checkJackpotGate(jp.weightIdx, jp.threshold) {
-			// 紅色升級策略：實際領到JP時記錄觸發（一次）
-			dataRecorder.RecordWildJackpotTrigger(1)
-			dataRecorder.RecordFlowTrigger("RedJackpot")
-			dataRecorder.RecordFlowTrigger("RedUpgrade")
-			dataRecorder.RecordFlowTrigger("TotalJackpot")
-			return awardRedJackpot(upgradechoose, jp.index)
-		}
-	}
-	return 0
-}
-
-// processBasicJackpotWithGrandCheck 處理基礎彩金並檢查Grand
-func processBasicJackpotWithGrandCheck(wildColor int, totalBet int) int64 {
-	var totalWin int64 = 0
-	JPWeights := make([]int, len(probSetting.JackpotAgainWeight))
-	copy(JPWeights, probSetting.JackpotAgainWeight)
-
-	// 按順序檢查 Major/Minor/Mini，只能中其中一個
-	basicJackpots := []struct {
-		index       int
-		weightIdx   int
-		jpWeightIdx int
-	}{
-		{JACKPOT_INDEX_MAJOR, 2, 2},
-		{JACKPOT_INDEX_MINOR, 1, 1},
-		{JACKPOT_INDEX_MINI, 0, 0},
-	}
-
-	wonBasicJP := false
-	for _, jp := range basicJackpots {
 		if checkJackpotGate(jp.weightIdx, 1) {
-			totalWin += awardWildJackpot(wildColor, jp.index)
-
-			JPWeights[jp.jpWeightIdx] = 0 // 把該彩金的權重設為0
-			wonBasicJP = true
-			break
+			// 中彩金,記錄並返回
+			jackpotWin := jackpotManager.WinJackpot(jp.index)
+			dataRecorder.SpecialGameAddTotalWin(jackpotWin)
+			dataRecorder.SpecialGameAddJackpotWin(jp.index, jackpotWin)
+			return jackpotWin
 		}
 	}
 
-	// 如果中了基礎JP，再檢查Grand
-	if wonBasicJP {
-		if checkJackpotGate(3, 1) {
-			totalWin += awardWildJackpot(wildColor, JACKPOT_INDEX_GRAND)
-		} else {
-			// 沒中Grand，從剩下的基礎JP抽取一個
-			pickAgainIndex, _ := tool_function.GetResultByWeight(probSetting.JackpotMultiple, JPWeights)
-			totalWin += awardWildJackpot(wildColor, pickAgainIndex)
-		}
-	}
-
-	return totalWin
+	return 0 // 都沒過Gate
 }
 
 // checkJackpotGate 檢查是否通過彩金門檻
@@ -612,410 +726,942 @@ func checkJackpotGate(weightIndex int, threshold int) bool {
 
 // awardJackpot 給予彩金並記錄
 func awardJackpot(jackpotIndex int) int64 {
-	jackpotWin := jackpotManager.WinJackpot(jackpotIndex)
-	dataRecorder.SpecialGameAddTotalWin(jackpotWin)
-	dataRecorder.SpecialGameAddJackpotWin(jackpotIndex, jackpotWin)
-	return jackpotWin
-}
-
-// awardWildJackpot 給予彩金（Wild 顏色流程）並記錄顏色/類型統計（觸發次數在流程層級記錄）
-// wildColor: 0 藍色, 1 紅色
-func awardWildJackpot(wildColor int, jackpotIndex int) int64 {
-	jackpotWin := jackpotManager.WinJackpot(jackpotIndex)
-	dataRecorder.SpecialGameAddTotalWin(jackpotWin)
-	dataRecorder.SpecialGameAddJackpotWin(jackpotIndex, jackpotWin)
-
-	// Wild 顏色與類型統計
-	dataRecorder.RecordWildJackpotAward(wildColor, jackpotIndex, jackpotWin)
-
-	return jackpotWin
-}
-
-// awardRedJackpot 包裝紅色流程（double / upgrade）領獎並記錄細分統計
-func awardRedJackpot(flowType int, jackpotIndex int) int64 {
-	win := awardWildJackpot(1, jackpotIndex)
-	if flowType == doublechoose {
-		dataRecorder.RecordRedDoubleJackpotAward(jackpotIndex, win)
-	} else if flowType == upgradechoose {
-		dataRecorder.RecordRedUpgradeJackpotAward(jackpotIndex, win)
+	var jackpotWin int64
+	if isStatsOnlyMode {
+		// 統計模式下不真正觸發JP，只返回0（統計已在處理函數中記錄）
+		jackpotWin = 0
+	} else {
+		jackpotWin = jackpotManager.WinJackpot(jackpotIndex)
+		dataRecorder.SpecialGameAddTotalWin(jackpotWin)
+		dataRecorder.SpecialGameAddJackpotWin(jackpotIndex, jackpotWin)
 	}
-	return win
+	return jackpotWin
 }
 
-// processBasicJackpotWithGrandCheckRed 使用紅色流程細分統計的版本
-func processBasicJackpotWithGrandCheckRed(flowType int, totalBet int) int64 {
+func freeGameProcess(main_result *play_data.MainResult, playInfo *play_data.PlayInfo, fgType int) int64 {
+	// 根據FG類型路由到對應的處理函數
+	switch fgType {
+	case FG_TYPE_NORMAL:
+		return processNormalFG(main_result, playInfo)
+	case FG_TYPE_GOLDEN:
+		return processGoldenFG(main_result, playInfo)
+	case FG_TYPE_NORMAL_TOPUP:
+		return processNormalTopUp(main_result, playInfo)
+	case FG_TYPE_GOLDEN_TOPUP:
+		return processGoldenTopUp(main_result, playInfo)
+	default:
+		// 預設使用一般FG
+		return processNormalFG(main_result, playInfo)
+	}
+}
+
+// processNormalFG 一般FG流程（3X5 Respin）
+func processNormalFG(main_result *play_data.MainResult, playInfo *play_data.PlayInfo) int64 {
 	var totalWin int64 = 0
-	JPWeights := make([]int, len(probSetting.JackpotAgainWeight))
-	copy(JPWeights, probSetting.JackpotAgainWeight)
+	var fgWinOnly int64 = 0 // 不含Fortune的免費遊戲贏分（用於計算maxmulti）
+	var scatterWinTotal int64 = 0
+	var lineWinTotal int64 = 0
+	var actually_spin_num int = 0
 
-	basicJackpots := []struct {
-		index       int
-		weightIdx   int
-		jpWeightIdx int
-	}{
-		{JACKPOT_INDEX_MAJOR, 2, 2},
-		{JACKPOT_INDEX_MINOR, 1, 1},
-		{JACKPOT_INDEX_MINI, 0, 0},
-	}
+	// F-1 決定強弱組 (0: Normal, 1: Super)
+	fgGroup := tool_function.GetIndexByWeight(probSetting.NormalFGTypeWeight)
 
-	wonBasicJP := false
-	for _, jp := range basicJackpots {
-		if checkJackpotGate(jp.weightIdx, 1) {
-			totalWin += awardRedJackpot(flowType, jp.index)
-			JPWeights[jp.jpWeightIdx] = 0
-			wonBasicJP = true
-			break
+	// F-3 決定轉輪帶組（根據強弱組選擇對應的權重表）
+	reelSetIndex := tool_function.GetIndexByWeight(probSetting.FreeGameReelSetWeight[fgGroup])
+
+	var scriptFGDetail *recorder.FGDetail
+	if dataRecorder.CanRecordFGDetail() {
+		scriptFGDetail = &recorder.FGDetail{
+			Type:          "normal_fg",
+			FGGroup:       fgGroup,
+			ReelSetIndex:  reelSetIndex,
+			InitialScores: cloneIntMatrix(main_result.ScorePlace),
+			BoardCount:    1,
 		}
 	}
 
-	if wonBasicJP {
-		if checkJackpotGate(3, 1) {
-			totalWin += awardRedJackpot(flowType, JACKPOT_INDEX_GRAND)
-		} else {
-			pickAgainIndex, _ := tool_function.GetResultByWeight(probSetting.JackpotMultiple, JPWeights)
-			totalWin += awardRedJackpot(flowType, pickAgainIndex)
+	// 收集MG轉出的SC+WILD分數
+	initialScores := make(map[string]int) // key: "reel-pos", value: score
+	var initialScoreSum int64 = 0
+	for i := 0; i < NORMAL_FG_REEL_AMOUNT; i++ {
+		for j := 0; j < NORMAL_FG_REEL_LENGTH; j++ {
+			if main_result.ScorePlace[i][j] > 0 {
+				key := fmt.Sprintf("%d-%d", i, j)
+				initialScores[key] = main_result.ScorePlace[i][j]
+				initialScoreSum += int64(main_result.ScorePlace[i][j])
+			}
 		}
+	}
+
+	// 進場即給一次紅盤分數加總
+	fgWinOnly += initialScoreSum
+	totalWin += initialScoreSum
+	scatterWinTotal += initialScoreSum
+
+	// 初始化盤面
+	fgReelData := make([][]int, NORMAL_FG_REEL_AMOUNT)
+	for i := 0; i < NORMAL_FG_REEL_AMOUNT; i++ {
+		fgReelData[i] = make([]int, NORMAL_FG_REEL_LENGTH)
+	}
+
+	remainingSpins := 3
+	emptySpinCount := 0
+	hasResetOnce := false
+
+	for remainingSpins > 0 {
+		remainingSpins--
+		actually_spin_num++
+
+		hitThisSpin := false
+		prevTotalWin := totalWin
+
+		// 生成轉輪數據
+		spinReelData := [][]int{}
+		for reelIndex := 0; reelIndex < NORMAL_FG_REEL_AMOUNT; reelIndex++ {
+			spinReelData = append(spinReelData, probSetting.FreeGameReelData[probSetting.FreeGameReelIndexSet[reelSetIndex][reelIndex]][reelIndex])
+		}
+
+		newReelData := make([][]int, NORMAL_FG_REEL_AMOUNT)
+		for i := 0; i < NORMAL_FG_REEL_AMOUNT; i++ {
+			newReelData[i] = make([]int, NORMAL_FG_REEL_LENGTH)
+		}
+		chance.CreaterReelDataEX(newReelData, spinReelData, NORMAL_FG_REEL_AMOUNT, NORMAL_FG_REEL_LENGTH, NONE_TRIGGER)
+
+		// 替換神秘圖騰 (F-4)
+		weightIndex := fgGroup // 0:Normal, 1:Super
+		_, mysSymbol := tool_function.GetResultByWeight(probSetting.FGMysteryResult, probSetting.FGMysteryWeight[weightIndex])
+		for i := 0; i < NORMAL_FG_REEL_AMOUNT; i++ {
+			for j := 0; j < NORMAL_FG_REEL_LENGTH; j++ {
+				if newReelData[i][j] == SYMBOL_MYS {
+					newReelData[i][j] = mysSymbol
+				}
+			}
+		}
+
+		// 檢查是否有SC轉出
+		scatterCount := 0
+		for i := 0; i < NORMAL_FG_REEL_AMOUNT; i++ {
+			for j := 0; j < NORMAL_FG_REEL_LENGTH; j++ {
+				symbol := newReelData[i][j]
+				if symbol == SYMBOL_SCATTER || symbol == SYMBOL_SCATTER_GOLDEN {
+					scatterCount++
+				}
+			}
+		}
+
+		hasNewScatter := scatterCount > 0
+		if hasNewScatter {
+			payout := initialScoreSum * int64(scatterCount)
+			fgWinOnly += payout
+			totalWin += payout
+			scatterWinTotal += payout
+			hitThisSpin = true
+			remainingSpins = 3
+			emptySpinCount = 0
+
+			// F-5 過機率拉Fortune（僅判定一次）
+			if tool_function.GetResultByGate(probSetting.FGFortuneGate) {
+				var fortuneWin int64
+				if isStatsOnlyMode {
+					// 統計模式下不真正觸發JP
+					fortuneWin = 0
+				} else {
+					fortuneWin = jackpotManager.WinJackpot(JACKPOT_INDEX_FORTUNE)
+				}
+				dataRecorder.SpecialGameAddJackpotWin(JACKPOT_INDEX_FORTUNE, fortuneWin)
+				totalWin += fortuneWin
+			}
+		}
+
+		// 計算Ways贏分（SC視為WILD）
+		scoringReelData := make([][]int, NORMAL_FG_REEL_AMOUNT)
+		for i := 0; i < NORMAL_FG_REEL_AMOUNT; i++ {
+			scoringReelData[i] = make([]int, NORMAL_FG_REEL_LENGTH)
+			for j := 0; j < NORMAL_FG_REEL_LENGTH; j++ {
+				symbol := newReelData[i][j]
+				if symbol == SYMBOL_SCATTER || symbol == SYMBOL_SCATTER_GOLDEN {
+					scoringReelData[i][j] = SYMBOL_WILD
+				} else {
+					scoringReelData[i][j] = symbol
+				}
+			}
+		}
+		lineWin := check_ways.FreeWinCheck(scoringReelData, probSetting, dataRecorder, false)
+		if lineWin > 0 {
+			totalWin += lineWin
+			fgWinOnly += lineWin
+			lineWinTotal += lineWin
+			hitThisSpin = true
+		}
+
+		if hitThisSpin {
+			dataRecorder.SpecialGameAddHit(FG_TYPE_NORMAL, fgGroup)
+		}
+
+		// 記錄空轉
+		if !hasNewScatter {
+			emptySpinCount++
+			// 只有前3手都沒SC，才重置手數（僅一次）
+			if actually_spin_num == 3 && emptySpinCount == 3 && !hasResetOnce {
+				remainingSpins = 3
+				hasResetOnce = true
+				emptySpinCount = 0
+			}
+		}
+		recordFGSpin(scriptFGDetail, newReelData, nil, totalWin-prevTotalWin, totalWin, 1, remainingSpins)
+	}
+
+	// 記錄一般FG資料（使用FG_TYPE_NORMAL=0）
+	dataRecorder.SpecialGameAddRecordWin(FG_TYPE_NORMAL, totalWin)
+	dataRecorder.SpecialGameAddEnterTime(FG_TYPE_NORMAL)
+	dataRecorder.SpecialGameAddSpinTime(FG_TYPE_NORMAL, actually_spin_num)
+	// 記錄強弱組統計
+	dataRecorder.SpecialGameAddRecordWinByGroup(FG_TYPE_NORMAL, fgGroup, totalWin)
+	dataRecorder.SpecialGameAddEnterTimeByGroup(FG_TYPE_NORMAL, fgGroup)
+	dataRecorder.SpecialGameAddSpinTimeByGroup(FG_TYPE_NORMAL, fgGroup, actually_spin_num)
+	dataRecorder.PercentileRecord(PercentileRecordTypeFreeSpinNum, int64(actually_spin_num))
+	dataRecorder.UpdateSpecialGameMaxSpin(actually_spin_num)
+	dataRecorder.SpecialGameAddTotalWin(totalWin)
+	dataRecorder.PercentileRecord(PercentileRecordTypeFreeNormalFG, totalWin)
+	dataRecorder.AddSpecialGameWinSquareSum(FG_TYPE_NORMAL, fgWinOnly) // 使用不含Fortune的贏分計算maxmulti
+	dataRecorder.MultipleRecordWithSpinTimes(MULTIPLE_RECORD_TYPE_FREE, totalWin, actually_spin_num)
+	dataRecorder.MultipleRecordWithSpinTimes(MULTIPLE_RECORD_TYPE_NORMAL_FG, totalWin, actually_spin_num)
+	dataRecorder.SpecialGameAddLineScatterWin(FG_TYPE_NORMAL, fgGroup, lineWinTotal, scatterWinTotal)
+	dataRecorder.SpecialGameUpdateGroupMaxMulti(FG_TYPE_NORMAL, fgGroup, totalWin)
+
+	if scriptFGDetail != nil {
+		scriptFGDetail.TotalFGSpins = actually_spin_num
+		scriptFGDetail.TotalFGWin = totalWin
+		dataRecorder.RecordFGDetailForScript(scriptFGDetail)
 	}
 
 	return totalWin
 }
 
-// checkInvalidWildCombination 檢查reel_data是否同時存在1、3、4的無效符號組合
-func checkInvalidWildCombination(reel_data [][]int) bool {
-	hasWild := false     // 符號1 (WILD)
-	hasWildBlue := false // 符號3 (WILD_BLUE)
-	hasWildRed := false  // 符號4 (WILD_RED)
-
-	// 遍歷所有位置檢查符號
-	for i := 0; i < REEL_AMOUNT; i++ {
-		for j := 0; j < REEL_LENGTH; j++ {
-			symbol := reel_data[i][j]
-			switch symbol {
-			case SYMBOL_WILD:
-				hasWild = true
-			case SYMBOL_WILD_BLUE:
-				hasWildBlue = true
-			case SYMBOL_WILD_RED:
-				hasWildRed = true
-			}
-		}
-	}
-
-	// 檢查是否存在無效組合 (不能同時存在1、3或1、4或3、4或1、3、4)
-	if (hasWild && hasWildBlue) ||
-		(hasWild && hasWildRed) ||
-		(hasWildBlue && hasWildRed) {
-		return true
-	}
-
-	return false
-}
-
-func freeGameProcess(main_result *play_data.MainResult, playInfo *play_data.PlayInfo, initFreeGameType int) int64 {
-	// 請在這邊寫FG的流程
+// processGoldenFG 黃金FG流程（6X5 Respin）
+func processGoldenFG(main_result *play_data.MainResult, playInfo *play_data.PlayInfo) int64 {
 	var totalWin int64 = 0
+	var fgWinOnly int64 = 0 // 不含Fortune的免費遊戲贏分（用於計算maxmulti）
+	var scatterWinTotal int64 = 0
+	var lineWinTotal int64 = 0
 	var actually_spin_num int = 0
-	var choose_reel_Weight []int = []int{0, 0, 0, 0, 0}
-	// var singleWin int64 = 0
-	// emptySpinRecord := []bool{}
-	FreeSpins := probSetting.FreeGameNum
 
-	reel_data := make([][]int, REEL_AMOUNT)
-	for i := 0; i < REEL_AMOUNT; i++ {
-		reel_data[i] = make([]int, REEL_LENGTH)
+	// F-1 決定強弱組 (0: Normal, 1: Super)
+	fgGroup := tool_function.GetIndexByWeight(probSetting.GoldenFGTypeWeight)
+
+	// F-3 決定轉輪帶組（根據強弱組選擇對應的權重表）
+	reelSetIndex := tool_function.GetIndexByWeight(probSetting.GoldenFreeGameReelSetWeight[fgGroup])
+
+	var scriptFGDetail *recorder.FGDetail
+	if dataRecorder.CanRecordFGDetail() {
+		scriptFGDetail = &recorder.FGDetail{
+			Type:          "golden_fg",
+			FGGroup:       fgGroup,
+			ReelSetIndex:  reelSetIndex,
+			InitialScores: cloneIntMatrix(main_result.ScorePlace),
+			BoardCount:    1,
+		}
 	}
 
-	// 記錄進入FreeGame時的初始SC顆數
-	dataRecorder.RecordInitialSCCount(main_result.ScorePlace)
-
-	// 記錄進入FreeGame時的初始滿輪數
-	dataRecorder.RecordInitialFullReelCount(main_result.ScorePlace)
-
-	// 檢查 ScorePlace 是否大於0，如果大於0則在 reel_data 相同位置填上1
-	for i := 0; i < REEL_AMOUNT; i++ {
-		for j := 0; j < REEL_LENGTH; j++ {
-			if main_result.ScorePlace[i][j] > 0 {
-				reel_data[i][j] = 1
+	// 收集MG轉出的SC+WILD分數
+	initialScores := make(map[string]int)
+	var initialScoreSum int64 = 0
+	for i := 0; i < GOLDEN_FG_REEL_AMOUNT; i++ {
+		for j := 0; j < GOLDEN_FG_REEL_LENGTH; j++ {
+			if i < REEL_AMOUNT && j < REEL_LENGTH && main_result.ScorePlace[i][j] > 0 {
+				key := fmt.Sprintf("%d-%d", i, j)
+				initialScores[key] = main_result.ScorePlace[i][j]
+				initialScoreSum += int64(main_result.ScorePlace[i][j])
 			}
 		}
 	}
-	// fmt.Printf("reel_data:%v\n", reel_data)
-	// fmt.Printf("main_result.ScorePlace:%v\n", main_result.ScorePlace)
 
-	//決定強中弱組
-	//0:超強 1:強 2:中 3:弱
-	free_game_type := tool_function.GetIndexByWeight(probSetting.FreeGameTypeWeight)
-	freespincount := 0
-outerLoop:
-	for FreeSpins > 0 {
-		freespincount++
-		fullReelCount := 0 // 檢查每組轉輪是否所有元素都大於0，並計算符合條件的組數
-		FreeSpins--
-		for i := 0; i < REEL_AMOUNT; i++ {
-			allPositive := true //標記當前這組轉輪是否所有元素都大於 0，預設為 true：假設這組轉輪所有元素都大於 0，如果發現不是就改為 false
-			for j := 0; j < REEL_LENGTH; j++ {
-				if reel_data[i][j] <= 0 {
-					allPositive = false
-					break
+	// 進場即給一次紅盤分數加總
+	fgWinOnly += initialScoreSum
+	totalWin += initialScoreSum
+	scatterWinTotal += initialScoreSum
+
+	remainingSpins := 3
+	emptySpinCount := 0
+	hasResetOnce := false
+
+	for remainingSpins > 0 {
+		remainingSpins--
+		actually_spin_num++
+
+		hitThisSpin := false
+		prevTotalWin := totalWin
+
+		// 生成轉輪數據
+		spinReelData := [][]int{}
+		for reelIndex := 0; reelIndex < GOLDEN_FG_REEL_AMOUNT; reelIndex++ {
+			spinReelData = append(spinReelData, probSetting.GoldenFreeGameReelData[probSetting.GoldenFreeGameReelIndexSet[reelSetIndex][reelIndex]][reelIndex])
+		}
+
+		newReelData := make([][]int, GOLDEN_FG_REEL_AMOUNT)
+		for i := 0; i < GOLDEN_FG_REEL_AMOUNT; i++ {
+			newReelData[i] = make([]int, GOLDEN_FG_REEL_LENGTH)
+		}
+		chance.CreaterReelDataEX(newReelData, spinReelData, GOLDEN_FG_REEL_AMOUNT, GOLDEN_FG_REEL_LENGTH, NONE_TRIGGER)
+
+		// 替換神秘圖騰 (F-4)
+		weightIndex := fgGroup + 2 // 黃金FG: Normal=2, Super=3
+		_, mysSymbol := tool_function.GetResultByWeight(probSetting.FGMysteryResult, probSetting.FGMysteryWeight[weightIndex])
+		for i := 0; i < GOLDEN_FG_REEL_AMOUNT; i++ {
+			for j := 0; j < GOLDEN_FG_REEL_LENGTH; j++ {
+				if newReelData[i][j] == SYMBOL_MYS {
+					newReelData[i][j] = mysSymbol
 				}
 			}
-			if allPositive {
-				fullReelCount++
+		}
+
+		// 檢查是否有SC轉出
+		scatterCount := 0
+		for i := 0; i < GOLDEN_FG_REEL_AMOUNT; i++ {
+			for j := 0; j < GOLDEN_FG_REEL_LENGTH; j++ {
+				symbol := newReelData[i][j]
+				if symbol == SYMBOL_SCATTER || symbol == SYMBOL_SCATTER_GOLDEN {
+					scatterCount++
+				}
 			}
 		}
 
-		//fullReelCount幾條全輪，則根據對應權重，抽取是否轉出圖騰，並抽取分數
-		new_symbol_count := 0
-		for i := 0; i < REEL_AMOUNT; i++ {
-			for j := 0; j < REEL_LENGTH; j++ {
-				if reel_data[i][j] == 0 { //檢查所有位置是否為空
-					_, new_symbol := tool_function.GetResultByWeight(probSetting.FreeGameFeatureResult, probSetting.FreeGameFeatureWeight[fullReelCount]) //根據幾條全輪抽取對應權重，用該權重決定是否轉出圖騰
-					if new_symbol == 1 {                                                                                                                  //如果抽到1，則轉出圖騰，並抽取分數
-						new_symbol_count++
-						reel_data[i][j] = new_symbol
-						_, symbolScore := tool_function.GetResultByWeight(probSetting.FreeGameSymbolScoreResult, probSetting.FreeGameSymbolScoreWeight[free_game_type]) //根據幾條全輪抽取圖騰分數
-						score := symbolScore * playInfo.LineBet
-						main_result.ScorePlace[i][j] = score
+		hasNewScatter := scatterCount > 0
+		if hasNewScatter {
+			payout := initialScoreSum * int64(scatterCount)
+			fgWinOnly += payout
+			totalWin += payout
+			scatterWinTotal += payout
+			hitThisSpin = true
+			remainingSpins = 3
+			emptySpinCount = 0
+
+			// F-5 過機率拉Fortune（僅判定一次）
+			if tool_function.GetResultByGate(probSetting.FGFortuneGate) {
+				var fortuneWin int64
+				if isStatsOnlyMode {
+					// 統計模式下不真正觸發JP
+					fortuneWin = 0
+				} else {
+					fortuneWin = jackpotManager.WinJackpot(JACKPOT_INDEX_FORTUNE)
+				}
+				dataRecorder.SpecialGameAddJackpotWin(JACKPOT_INDEX_FORTUNE, fortuneWin)
+				totalWin += fortuneWin
+			}
+		}
+
+		// 計算Ways贏分（SC視為WILD）
+		scoringReelData := make([][]int, GOLDEN_FG_REEL_AMOUNT)
+		for i := 0; i < GOLDEN_FG_REEL_AMOUNT; i++ {
+			scoringReelData[i] = make([]int, GOLDEN_FG_REEL_LENGTH)
+			for j := 0; j < GOLDEN_FG_REEL_LENGTH; j++ {
+				symbol := newReelData[i][j]
+				if symbol == SYMBOL_SCATTER || symbol == SYMBOL_SCATTER_GOLDEN {
+					scoringReelData[i][j] = SYMBOL_WILD
+				} else {
+					scoringReelData[i][j] = symbol
+				}
+			}
+		}
+		lineWin := check_ways.FreeWinCheck(scoringReelData, probSetting, dataRecorder, false)
+		if lineWin > 0 {
+			totalWin += lineWin
+			fgWinOnly += lineWin
+			lineWinTotal += lineWin
+			hitThisSpin = true
+		}
+
+		if hitThisSpin {
+			dataRecorder.SpecialGameAddHit(FG_TYPE_GOLDEN, fgGroup)
+		}
+
+		// 記錄空轉
+		if !hasNewScatter {
+			emptySpinCount++
+			// 只有前3手都沒SC，才重置手數（僅一次）
+			if actually_spin_num == 3 && emptySpinCount == 3 && !hasResetOnce {
+				remainingSpins = 3
+				hasResetOnce = true
+				emptySpinCount = 0
+			}
+		}
+		recordFGSpin(scriptFGDetail, newReelData, nil, totalWin-prevTotalWin, totalWin, 1, remainingSpins)
+	}
+
+	// 記錄黃金FG資料（使用FG_TYPE_GOLDEN=1）
+	dataRecorder.SpecialGameAddRecordWin(FG_TYPE_GOLDEN, totalWin)
+	dataRecorder.SpecialGameAddEnterTime(FG_TYPE_GOLDEN)
+	dataRecorder.SpecialGameAddSpinTime(FG_TYPE_GOLDEN, actually_spin_num)
+	// 記錄強弱組統計
+	dataRecorder.SpecialGameAddRecordWinByGroup(FG_TYPE_GOLDEN, fgGroup, totalWin)
+	dataRecorder.SpecialGameAddEnterTimeByGroup(FG_TYPE_GOLDEN, fgGroup)
+	dataRecorder.SpecialGameAddSpinTimeByGroup(FG_TYPE_GOLDEN, fgGroup, actually_spin_num)
+	dataRecorder.PercentileRecord(PercentileRecordTypeFreeSpinNum, int64(actually_spin_num))
+	dataRecorder.UpdateSpecialGameMaxSpin(actually_spin_num)
+	dataRecorder.SpecialGameAddTotalWin(totalWin)
+	dataRecorder.PercentileRecord(PercentileRecordTypeFreeGoldenFG, totalWin)
+	dataRecorder.AddSpecialGameWinSquareSum(FG_TYPE_GOLDEN, fgWinOnly) // 使用不含Fortune的贏分計算maxmulti
+	dataRecorder.MultipleRecordWithSpinTimes(MULTIPLE_RECORD_TYPE_FREE, totalWin, actually_spin_num)
+	dataRecorder.MultipleRecordWithSpinTimes(MULTIPLE_RECORD_TYPE_GOLDEN_FG, totalWin, actually_spin_num)
+	dataRecorder.SpecialGameAddLineScatterWin(FG_TYPE_GOLDEN, fgGroup, lineWinTotal, scatterWinTotal)
+	dataRecorder.SpecialGameUpdateGroupMaxMulti(FG_TYPE_GOLDEN, fgGroup, totalWin)
+
+	if scriptFGDetail != nil {
+		scriptFGDetail.TotalFGSpins = actually_spin_num
+		scriptFGDetail.TotalFGWin = totalWin
+		dataRecorder.RecordFGDetailForScript(scriptFGDetail)
+	}
+
+	return totalWin
+}
+
+// processNormalTopUp 一般節節高流程（單盤，3X5）
+func processNormalTopUp(main_result *play_data.MainResult, playInfo *play_data.PlayInfo) int64 {
+	var totalWin int64 = 0
+	var topUpWinOnly int64 = 0 // 不含Fortune的節節高贏分（用於計算maxmulti）
+	var actually_spin_num int = 0
+
+	// F-6 決定強弱組 (0: Normal, 1: Super)
+	topUpGroup := tool_function.GetIndexByWeight(probSetting.NormalTopUpTypeWeight)
+
+	// 初始化盤面：將MG轉出的SC+WILD全部轉為紅盤，並保留分數
+	plateData := make([][]int, TOPUP_REEL_AMOUNT)
+	plateScores := make([][]int, TOPUP_REEL_AMOUNT)
+	for i := 0; i < TOPUP_REEL_AMOUNT; i++ {
+		plateData[i] = make([]int, TOPUP_REEL_LENGTH)
+		plateScores[i] = make([]int, TOPUP_REEL_LENGTH)
+		for j := 0; j < TOPUP_REEL_LENGTH; j++ {
+			if main_result.ScorePlace[i][j] > 0 {
+				plateData[i][j] = SYMBOL_RED_PLATE
+				plateScores[i][j] = main_result.ScorePlace[i][j]
+			}
+		}
+	}
+
+	// F-7 決定是否可拉Fortune
+	canGetFortune := tool_function.GetResultByGate(probSetting.TopUpFortuneGate[0][topUpGroup])
+
+	// F-8 如果沒過Fortune，隨機鎖定一格空格（整局維持表F-8的轉出率）
+	lockedCellReel := -1
+	lockedCellPos := -1
+	lockedCellWeightIndex := -1
+	if !canGetFortune {
+		// 收集所有空格位置
+		emptyPositions := []struct{ reel, pos int }{}
+		for i := 0; i < TOPUP_REEL_AMOUNT; i++ {
+			for j := 0; j < TOPUP_REEL_LENGTH; j++ {
+				if plateData[i][j] == 0 {
+					emptyPositions = append(emptyPositions, struct{ reel, pos int }{i, j})
+				}
+			}
+		}
+
+		// 隨機選一個空格
+		if len(emptyPositions) > 0 {
+			randomIndex := rand.Intn(len(emptyPositions))
+			selectedPos := emptyPositions[randomIndex]
+			lockedCellReel = selectedPos.reel
+			lockedCellPos = selectedPos.pos
+			lockedCellWeightIndex = topUpGroup // 0:Normal, 1:Super
+		}
+	}
+
+	remainingSpins := 3
+	emptySpinCount := 0
+	hasResetOnce := false
+
+	var scriptFGDetail *recorder.FGDetail
+	if dataRecorder.CanRecordFGDetail() {
+		scriptFGDetail = &recorder.FGDetail{
+			Type:          "normal_topup",
+			FGGroup:       topUpGroup,
+			InitialScores: cloneIntMatrix(main_result.ScorePlace),
+			BoardCount:    1,
+		}
+	}
+
+	for remainingSpins > 0 {
+		remainingSpins--
+		actually_spin_num++
+
+		hasNewPlate := false
+		prevTotalWin := totalWin
+
+		// F-9 對每個空格決定轉出率（分兩階段：先決定，再處理收集）
+		// 第一步：先決定所有空格要轉出什麼，暫存結果
+		newPlates := make(map[string]int) // key: "i-j", value: TOPUP_RESULT_GOLD or TOPUP_RESULT_GREEN
+
+		for i := 0; i < TOPUP_REEL_AMOUNT; i++ {
+			for j := 0; j < TOPUP_REEL_LENGTH; j++ {
+				if plateData[i][j] == 0 {
+					var cellResult int
+					if lockedCellWeightIndex != -1 && i == lockedCellReel && j == lockedCellPos {
+						_, cellResult = tool_function.GetResultByWeight(probSetting.TopUpSpecialCellResult, probSetting.TopUpSpecialCellWeight[lockedCellWeightIndex])
+					} else {
+						_, cellResult = tool_function.GetResultByWeight(probSetting.TopUpCellResult, probSetting.TopUpCellWeight[topUpGroup])
+					}
+
+					if cellResult == TOPUP_RESULT_GOLD || cellResult == TOPUP_RESULT_GREEN {
+						key := fmt.Sprintf("%d-%d", i, j)
+						newPlates[key] = cellResult
+						hasNewPlate = true
 					}
 				}
 			}
 		}
-		// fmt.Printf("過程main_result.ScorePlace:%v\n", main_result.ScorePlace)
 
-		// 檢查是否所有條件都滿足，如果是則跳出迴圈
-		allReelDataPositive := true
-		allScorePlacePositive := true
+		// 第二步：先處理所有金盤（收集紅盤）
+		for key, cellResult := range newPlates {
+			if cellResult == TOPUP_RESULT_GOLD {
+				var i, j int
+				fmt.Sscanf(key, "%d-%d", &i, &j)
 
-		// 檢查 reel_data 是否每個元素都 > 0
-		for i := 0; i < REEL_AMOUNT; i++ {
-			for j := 0; j < REEL_LENGTH; j++ {
-				if reel_data[i][j] <= 0 {
-					allReelDataPositive = false
+				plateData[i][j] = SYMBOL_GOLD_PLATE
+				// 吸收所有紅盤分數
+				for ri := 0; ri < TOPUP_REEL_AMOUNT; ri++ {
+					for rj := 0; rj < TOPUP_REEL_LENGTH; rj++ {
+						if plateData[ri][rj] == SYMBOL_RED_PLATE {
+							plateScores[i][j] += plateScores[ri][rj]
+						}
+					}
+				}
+			}
+		}
+
+		// 第三步：再處理所有綠盤（收集所有盤子，包括剛剛的金盤）
+		for key, cellResult := range newPlates {
+			if cellResult == TOPUP_RESULT_GREEN {
+				var i, j int
+				fmt.Sscanf(key, "%d-%d", &i, &j)
+
+				plateData[i][j] = SYMBOL_GREEN_PLATE
+				// 吸收所有紅盤+金盤+綠盤分數
+				for ri := 0; ri < TOPUP_REEL_AMOUNT; ri++ {
+					for rj := 0; rj < TOPUP_REEL_LENGTH; rj++ {
+						if plateData[ri][rj] == SYMBOL_RED_PLATE ||
+							plateData[ri][rj] == SYMBOL_GOLD_PLATE ||
+							plateData[ri][rj] == SYMBOL_GREEN_PLATE {
+							plateScores[i][j] += plateScores[ri][rj]
+						}
+					}
+				}
+			}
+		}
+
+		// 每手轉完檢查是否滿盤
+		isFullBoard := true
+		for i := 0; i < TOPUP_REEL_AMOUNT; i++ {
+			for j := 0; j < TOPUP_REEL_LENGTH; j++ {
+				if plateData[i][j] == 0 {
+					isFullBoard = false
 					break
 				}
 			}
-			if !allReelDataPositive {
+			if !isFullBoard {
 				break
 			}
 		}
 
-		// 檢查 main_result.ScorePlace 是否每個元素都 > 0
-		for i := 0; i < REEL_AMOUNT; i++ {
-			for j := 0; j < REEL_LENGTH; j++ {
-				if main_result.ScorePlace[i][j] <= 0 {
-					allScorePlacePositive = false
-					break
-				}
+		// 如果滿盤，獲得Fortune並結束
+		if isFullBoard {
+			dataRecorder.TopUpAddFullBoard(FG_TYPE_NORMAL_TOPUP, topUpGroup, actually_spin_num)
+			var fortuneWin int64
+			if isStatsOnlyMode {
+				// 統計模式下不真正觸發JP
+				fortuneWin = 0
+			} else {
+				fortuneWin = jackpotManager.WinJackpot(JACKPOT_INDEX_FORTUNE)
 			}
-			if !allScorePlacePositive {
-				break
-			}
+			dataRecorder.SpecialGameAddJackpotWin(JACKPOT_INDEX_FORTUNE, fortuneWin)
+			totalWin += fortuneWin
+			break // 滿盤直接結束
 		}
 
-		// 如果所有位置都有符號且都有分數，跳出迴圈
-		if allReelDataPositive && allScorePlacePositive {
-			break outerLoop
-		}
-
-		// 如果這手轉出圖騰，則重置FreeSpins
-		if new_symbol_count > 0 {
-			FreeSpins = probSetting.FreeGameNum
-		}
-
-		// // 記錄這次是否為空轉
-		// isEmpty := (new_symbol_count == 0)
-		// emptySpinRecord = append(emptySpinRecord, isEmpty)
-
-		// // 檢查前3次是否都是空轉
-		// if len(emptySpinRecord) == 3 {
-		// 	allEmpty := true
-		// 	for _, empty := range emptySpinRecord {
-		// 		if !empty {
-		// 			allEmpty = false
-		// 			break
-		// 		}
-		// 	}
-
-		// 	if allEmpty { //前3次都是空轉，給予額外3次免費遊戲機會
-		// 		// FreeSpins += 3
-		// 		FreeSpins += 0
-		// 	}
-		if freespincount == 3 && FreeSpins == 0 {
-			FreeSpins = 3
-		}
-
-		// 	// 清空記錄，避免重複觸發
-		// 	emptySpinRecord = []bool{}
-		// }
-
-		actually_spin_num++
-	}
-
-	fullReelCount := 0 // 檢查每組轉輪是否所有元素都大於0，並計算符合條件的組數
-	multiNum := 0
-
-	for i := 0; i < REEL_AMOUNT; i++ {
-		allPositive := true //標記當前這組轉輪是否所有元素都大於 0，預設為 true：假設這組轉輪所有元素都大於 0，如果發現不是就改為 false
-		for j := 0; j < REEL_LENGTH; j++ {
-			if reel_data[i][j] <= 0 {
-				allPositive = false
-				break
-			}
-		}
-		if allPositive {
-			fullReelCount++
-		}
-	}
-	multiNum = fullReelCount
-	if fullReelCount == 5 {
-		multiNum += probSetting.FreeGameALLFullReelAddMultipleTime
-	}
-
-	_, multiType := tool_function.GetResultByWeight(probSetting.FreeGamereelMultipleTypeResult, probSetting.FreeGamereelMultipleTypeWeight)
-	for multiNum > 0 {
-
-		// 計算 main_result.ScorePlace 各組（每條轉輪）的分別總和// 計算 main_result.ScorePlace 各組（每條轉輪）的分別總和
-		// 先檢查哪些轉輪組（reel）中的所有數值都大於 0，記錄這些位置
-		validReels := make([]int, 0, REEL_AMOUNT) // 儲存有效轉輪組的索引
-		for i := 0; i < REEL_AMOUNT; i++ {
-			allPositive := true
-			for j := 0; j < REEL_LENGTH; j++ {
-				if main_result.ScorePlace[i][j] <= 0 {
-					allPositive = false
-					break
-				}
-			}
-			if allPositive {
-				validReels = append(validReels, i)
-			}
-		}
-
-		// 計算所有轉輪組的總和
-		reelSums := make([]int, REEL_AMOUNT)
-		var scorePlaceTotal int = 0
-		for i := 0; i < REEL_AMOUNT; i++ {
-			for j := 0; j < REEL_LENGTH; j++ {
-				reelSums[i] += main_result.ScorePlace[i][j]
-				scorePlaceTotal += main_result.ScorePlace[i][j]
-			}
-		}
-
-		if scorePlaceTotal <= probSetting.AllBoardMaxWin*playInfo.LineBet {
-			if multiType == 0 {
-				choose_reel_Weight = []int{0, 0, 0, 0, 0}
-				for _, validIndex := range validReels {
-					choose_reel_Weight[validIndex] = 10
-				}
-				choose_reel_index := tool_function.GetIndexByWeight(choose_reel_Weight)
-				_, multi := tool_function.GetResultByWeight(probSetting.FreeGamereelMultipleResult, probSetting.FreeGamereelMultipleWeight)
-				// fmt.Printf("multi:%v\n", multi)
-				// 根據選中的轉輪索引，將對應轉輪的所有元素乘上 multi
-				for j := 0; j < REEL_LENGTH; j++ {
-					main_result.ScorePlace[choose_reel_index][j] *= multi
-				}
-			} else if multiType == 1 {
-				choose_reel_Weight = []int{0, 0, 0, 0, 0}
-				for _, validIndex := range validReels {
-					choose_reel_Weight[validIndex] = reelSums[validIndex]
-				}
-				choose_reel_index := tool_function.GetIndexByWeight(choose_reel_Weight)
-				_, multi := tool_function.GetResultByWeight(probSetting.FreeGamereelMultipleResult, probSetting.FreeGamereelMultipleWeight)
-				// 根據選中的轉輪索引，將對應轉輪的所有元素乘上 multi
-				for j := 0; j < REEL_LENGTH; j++ {
-					main_result.ScorePlace[choose_reel_index][j] *= multi
-				}
-			} else if multiType == 2 {
-				choose_reel_Weight = []int{0, 0, 0, 0, 0}
-				for _, validIndex := range validReels {
-					choose_reel_Weight[validIndex] = int(scorePlaceTotal / reelSums[validIndex])
-				}
-				choose_reel_index := tool_function.GetIndexByWeight(choose_reel_Weight)
-				// 根據選中的轉輪索引，將對應轉輪的所有元素乘上 multi
-				for j := 0; j < REEL_LENGTH; j++ {
-					main_result.ScorePlace[choose_reel_index][j] *= probSetting.FreeGamereelMultipleResult[0]
-				}
-			}
-
+		// 如果有新盤轉出，重置手數
+		if hasNewPlate {
+			remainingSpins = 3
+			emptySpinCount = 0
 		} else {
-			choose_reel_Weight = []int{0, 0, 0, 0, 0}
-			for _, validIndex := range validReels {
-				choose_reel_Weight[validIndex] = int(probSetting.AllBoardMaxWin * playInfo.LineBet / reelSums[validIndex])
+			emptySpinCount++
+			// 只有前3手都沒轉出，才重置手數（僅一次）
+			if actually_spin_num == 3 && emptySpinCount == 3 && !hasResetOnce {
+				remainingSpins = 3
+				hasResetOnce = true
+				emptySpinCount = 0
 			}
-			choose_reel_index := tool_function.GetIndexByWeight(choose_reel_Weight)
-			// 根據選中的轉輪索引，將對應轉輪的所有元素乘上 multi
-			for j := 0; j < REEL_LENGTH; j++ {
-				main_result.ScorePlace[choose_reel_index][j] *= probSetting.FreeGamereelMultipleResult[0]
-			}
-			// fmt.Printf("multi:%v\n", 2)
 		}
-		multiNum--
+		recordFGSpin(scriptFGDetail, plateData, plateScores, totalWin-prevTotalWin, totalWin, 1, remainingSpins)
 	}
 
-	for i := 0; i < REEL_AMOUNT; i++ {
-		for j := 0; j < REEL_LENGTH; j++ {
-			totalWin += int64(main_result.ScorePlace[i][j])
+	// 計算金盤和綠盤數量
+	goldPlateCount := 0
+	greenPlateCount := 0
+	for i := 0; i < TOPUP_REEL_AMOUNT; i++ {
+		for j := 0; j < TOPUP_REEL_LENGTH; j++ {
+			if plateData[i][j] == SYMBOL_GOLD_PLATE {
+				goldPlateCount++
+			} else if plateData[i][j] == SYMBOL_GREEN_PLATE {
+				greenPlateCount++
+			}
 		}
 	}
 
-	// fmt.Printf("結束main_result.ScorePlace:%v\n", main_result.ScorePlace)
-	// fmt.Printf("totalWin:%v\n", totalWin)
+	// 計算總贏分（盤面所有分數）
+	for i := 0; i < TOPUP_REEL_AMOUNT; i++ {
+		for j := 0; j < TOPUP_REEL_LENGTH; j++ {
+			topUpWinOnly += int64(plateScores[i][j])
+		}
+	}
+	totalWin = topUpWinOnly // 初始totalWin等於topUpWinOnly
 
-	// 記錄FG資料 勿刪除
-	dataRecorder.SpecialGameAddRecordWin(free_game_type, totalWin)
-	dataRecorder.SpecialGameAddEnterTime(free_game_type)
-	dataRecorder.SpecialGameAddSpinTime(free_game_type, actually_spin_num)
+	// 記錄一般節節高資料（使用FG_TYPE_NORMAL_TOPUP=2）
+	dataRecorder.SpecialGameAddRecordWin(FG_TYPE_NORMAL_TOPUP, totalWin)
+	dataRecorder.SpecialGameAddEnterTime(FG_TYPE_NORMAL_TOPUP)
+	dataRecorder.SpecialGameAddSpinTime(FG_TYPE_NORMAL_TOPUP, actually_spin_num)
+	// 記錄強弱組統計
+	dataRecorder.SpecialGameAddRecordWinByGroup(FG_TYPE_NORMAL_TOPUP, topUpGroup, totalWin)
+	dataRecorder.SpecialGameAddEnterTimeByGroup(FG_TYPE_NORMAL_TOPUP, topUpGroup)
+	dataRecorder.SpecialGameAddSpinTimeByGroup(FG_TYPE_NORMAL_TOPUP, topUpGroup, actually_spin_num)
+	// 記錄金盤和綠盤數量
+	dataRecorder.TopUpAddPlateCount(FG_TYPE_NORMAL_TOPUP, topUpGroup, goldPlateCount, greenPlateCount)
 	dataRecorder.PercentileRecord(PercentileRecordTypeFreeSpinNum, int64(actually_spin_num))
 	dataRecorder.UpdateSpecialGameMaxSpin(actually_spin_num)
-
 	dataRecorder.SpecialGameAddTotalWin(totalWin)
-	dataRecorder.AddSpecialGameWinSquareSum(initFreeGameType, totalWin)
+	dataRecorder.PercentileRecord(PercentileRecordTypeFreeNormalTopUp, totalWin)
+	dataRecorder.AddSpecialGameWinSquareSum(FG_TYPE_NORMAL_TOPUP, topUpWinOnly) // 使用不含Fortune的贏分計算maxmulti
 	dataRecorder.MultipleRecordWithSpinTimes(MULTIPLE_RECORD_TYPE_FREE, totalWin, actually_spin_num)
+	dataRecorder.MultipleRecordWithSpinTimes(MULTIPLE_RECORD_TYPE_NORMAL_TOPUP, totalWin, actually_spin_num)
+	dataRecorder.SpecialGameUpdateGroupMaxMulti(FG_TYPE_NORMAL_TOPUP, topUpGroup, totalWin)
 
-	// 記錄FreeGame結束時reel_data中正值元素的統計
-	dataRecorder.RecordReelDataPositiveCount(reel_data)
-
-	// 記錄FreeGame結束時的滿輪數統計
-	dataRecorder.RecordFullReelCount(reel_data)
+	if scriptFGDetail != nil {
+		recordFGSpin(scriptFGDetail, plateData, plateScores, topUpWinOnly, totalWin, 1, 0)
+		scriptFGDetail.TotalFGSpins = actually_spin_num
+		scriptFGDetail.TotalFGWin = totalWin
+		dataRecorder.RecordFGDetailForScript(scriptFGDetail)
+	}
 
 	return totalWin
 }
 
-// func BluePickGameProcess(initFreeGameType int) int64 {
-// 	// 請在這邊寫FG的流程
-// 	var totalWin int64 = 0
-// 	var actually_spin_num int = 0
-// 	// var singleWin int64 = 0
-// 	// var reel_data [][]int
+// processGoldenTopUp 黃金節節高流程（雙盤，3X5）
+func processGoldenTopUp(main_result *play_data.MainResult, playInfo *play_data.PlayInfo) int64 {
+	var totalWin int64 = 0
+	var totalTopUpWinOnly int64 = 0 // 不含Fortune的總節節高贏分（用於計算maxmulti）
+	var totalSpinNum int = 0
 
-// 	// 記錄FG資料 勿刪除
-// 	dataRecorder.SpecialGameAddRecordWin(FREE_GAME_ID_normal, totalWin)
-// 	dataRecorder.SpecialGameAddEnterTime(FREE_GAME_ID_normal)
-// 	dataRecorder.SpecialGameAddSpinTime(FREE_GAME_ID_normal, actually_spin_num)
-// 	dataRecorder.PercentileRecord(PercentileRecordTypeFreeSpinNum, int64(actually_spin_num))
-// 	dataRecorder.UpdateSpecialGameMaxSpin(actually_spin_num)
+	// F-6 決定兩盤的強弱組 (0:N/N, 1:N/S, 2:S/N, 3:S/S)
+	groupCombination := tool_function.GetIndexByWeight(probSetting.GoldenTopUpTypeWeight[0])
 
-// 	dataRecorder.SpecialGameAddTotalWin(totalWin)
-// 	dataRecorder.AddSpecialGameWinSquareSum(initFreeGameType, totalWin)
-// 	dataRecorder.MultipleRecordWithSpinTimes(MULTIPLE_RECORD_TYPE_FREE, totalWin, actually_spin_num)
-// 	return totalWin
-// }
+	// 解析兩盤的強弱組
+	board1Group := 0 // Normal
+	board2Group := 0 // Normal
+	switch groupCombination {
+	case 0: // N/N
+		board1Group, board2Group = 0, 0
+	case 1: // N/S
+		board1Group, board2Group = 0, 1
+	case 2: // S/N
+		board1Group, board2Group = 1, 0
+	case 3: // S/S
+		board1Group, board2Group = 1, 1
+	}
 
-// func RedPickGameProcess(initFreeGameType int) int64 {
-// 	// 請在這邊寫FG的流程
-// 	var totalWin int64 = 0
-// 	var actually_spin_num int = 0
-// 	// var singleWin int64 = 0
-// 	// var reel_data [][]int
+	// 第一盤
+	var scriptFGDetail *recorder.FGDetail
+	if dataRecorder.CanRecordFGDetail() {
+		scriptFGDetail = &recorder.FGDetail{
+			Type:          "golden_topup",
+			BoardCount:    2,
+			InitialScores: cloneIntMatrix(main_result.ScorePlace),
+			Metadata: map[string]any{
+				"group_combination": groupCombination,
+			},
+		}
+	}
+	if scriptFGDetail != nil {
+		scriptFGDetail.Metadata["board1_group"] = board1Group
+		scriptFGDetail.Metadata["board2_group"] = board2Group
+	}
 
-// 	// 記錄FG資料 勿刪除
-// 	dataRecorder.SpecialGameAddRecordWin(FREE_GAME_ID_normal, totalWin)
-// 	dataRecorder.SpecialGameAddEnterTime(FREE_GAME_ID_normal)
-// 	dataRecorder.SpecialGameAddSpinTime(FREE_GAME_ID_normal, actually_spin_num)
-// 	dataRecorder.PercentileRecord(PercentileRecordTypeFreeSpinNum, int64(actually_spin_num))
-// 	dataRecorder.UpdateSpecialGameMaxSpin(actually_spin_num)
+	board1Win, board1WinOnly, board1SpinNum, board1GoldPlates, board1GreenPlates := processGoldenTopUpSingleBoard(main_result, playInfo, board1Group, 1, scriptFGDetail)
+	totalWin += board1Win
+	totalTopUpWinOnly += board1WinOnly
+	totalSpinNum += board1SpinNum
+	// 記錄第一盤統計
+	dataRecorder.GoldenTopUpAddRecordWinByBoard(board1Group, 1, board1Win)
+	dataRecorder.GoldenTopUpAddEnterTimeByBoard(board1Group, 1)
+	dataRecorder.GoldenTopUpAddSpinTimeByBoard(board1Group, 1, board1SpinNum)
+	dataRecorder.GoldenTopUpAddPlateCountByBoard(board1Group, 1, board1GoldPlates, board1GreenPlates)
 
-// 	dataRecorder.SpecialGameAddTotalWin(totalWin)
-// 	dataRecorder.AddSpecialGameWinSquareSum(initFreeGameType, totalWin)
-// 	dataRecorder.MultipleRecordWithSpinTimes(MULTIPLE_RECORD_TYPE_FREE, totalWin, actually_spin_num)
-// 	return totalWin
-// }
+	// 第二盤
+	board2Win, board2WinOnly, board2SpinNum, board2GoldPlates, board2GreenPlates := processGoldenTopUpSingleBoard(main_result, playInfo, board2Group, 2, scriptFGDetail)
+	totalWin += board2Win
+	totalTopUpWinOnly += board2WinOnly
+	totalSpinNum += board2SpinNum
+	// 記錄第二盤統計
+	dataRecorder.GoldenTopUpAddRecordWinByBoard(board2Group, 2, board2Win)
+	dataRecorder.GoldenTopUpAddEnterTimeByBoard(board2Group, 2)
+	dataRecorder.GoldenTopUpAddSpinTimeByBoard(board2Group, 2, board2SpinNum)
+	dataRecorder.GoldenTopUpAddPlateCountByBoard(board2Group, 2, board2GoldPlates, board2GreenPlates)
+
+	// 累計兩盤的金盤和綠盤數量
+	totalGoldPlates := board1GoldPlates + board2GoldPlates
+	totalGreenPlates := board1GreenPlates + board2GreenPlates
+
+	// 記錄黃金節節高資料（使用FG_TYPE_GOLDEN_TOPUP=3）
+	// totalWin包含Fortune，totalTopUpWinOnly不含Fortune
+	dataRecorder.SpecialGameAddRecordWin(FG_TYPE_GOLDEN_TOPUP, totalWin)
+	dataRecorder.SpecialGameAddEnterTime(FG_TYPE_GOLDEN_TOPUP)
+	dataRecorder.SpecialGameAddSpinTime(FG_TYPE_GOLDEN_TOPUP, totalSpinNum)
+	// 記錄強弱組統計（全部統計，使用第一盤的組作為代表）
+	dataRecorder.SpecialGameAddRecordWinByGroup(FG_TYPE_GOLDEN_TOPUP, board1Group, totalWin)
+	dataRecorder.SpecialGameAddEnterTimeByGroup(FG_TYPE_GOLDEN_TOPUP, board1Group)
+	dataRecorder.SpecialGameAddSpinTimeByGroup(FG_TYPE_GOLDEN_TOPUP, board1Group, totalSpinNum)
+	// 記錄金盤和綠盤數量（使用第一盤的組作為代表）
+	dataRecorder.TopUpAddPlateCount(FG_TYPE_GOLDEN_TOPUP, board1Group, totalGoldPlates, totalGreenPlates)
+	dataRecorder.PercentileRecord(PercentileRecordTypeFreeSpinNum, int64(totalSpinNum))
+	dataRecorder.UpdateSpecialGameMaxSpin(totalSpinNum)
+	dataRecorder.SpecialGameAddTotalWin(totalWin)
+	dataRecorder.PercentileRecord(PercentileRecordTypeFreeGoldenTopUp, totalWin)
+	dataRecorder.AddSpecialGameWinSquareSum(FG_TYPE_GOLDEN_TOPUP, totalTopUpWinOnly) // 使用不含Fortune的贏分計算maxmulti
+	dataRecorder.MultipleRecordWithSpinTimes(MULTIPLE_RECORD_TYPE_FREE, totalWin, totalSpinNum)
+	dataRecorder.MultipleRecordWithSpinTimes(MULTIPLE_RECORD_TYPE_GOLDEN_TOPUP, totalWin, totalSpinNum)
+	dataRecorder.SpecialGameUpdateGroupMaxMulti(FG_TYPE_GOLDEN_TOPUP, board1Group, totalWin)
+
+	if scriptFGDetail != nil {
+		scriptFGDetail.TotalFGSpins = totalSpinNum
+		scriptFGDetail.TotalFGWin = totalWin
+		dataRecorder.RecordFGDetailForScript(scriptFGDetail)
+	}
+
+	return totalWin
+}
+
+// processGoldenTopUpSingleBoard 黃金節節高單盤處理（返回win、spin數、金盤數、綠盤數）
+// 返回：totalWin(含Fortune), topUpWinOnly(不含Fortune), spinNum, goldPlates, greenPlates
+func processGoldenTopUpSingleBoard(main_result *play_data.MainResult, playInfo *play_data.PlayInfo, topUpGroup int, boardNum int, fgDetail *recorder.FGDetail) (int64, int64, int, int, int) {
+	var totalWin int64 = 0
+	var topUpWinOnly int64 = 0 // 不含Fortune的節節高贏分（用於計算maxmulti）
+	var actually_spin_num int = 0
+
+	// 初始化盤面：將MG轉出的SC+WILD全部轉為紅盤，並保留分數
+	plateData := make([][]int, TOPUP_REEL_AMOUNT)
+	plateScores := make([][]int, TOPUP_REEL_AMOUNT)
+	for i := 0; i < TOPUP_REEL_AMOUNT; i++ {
+		plateData[i] = make([]int, TOPUP_REEL_LENGTH)
+		plateScores[i] = make([]int, TOPUP_REEL_LENGTH)
+		for j := 0; j < TOPUP_REEL_LENGTH; j++ {
+			if i < REEL_AMOUNT && j < REEL_LENGTH && main_result.ScorePlace[i][j] > 0 {
+				plateData[i][j] = SYMBOL_RED_PLATE
+				plateScores[i][j] = main_result.ScorePlace[i][j]
+			}
+		}
+	}
+
+	// F-7 決定是否可拉Fortune
+	canGetFortune := tool_function.GetResultByGate(probSetting.TopUpFortuneGate[1][topUpGroup])
+
+	// F-8 如果沒過Fortune，隨機鎖定一格空格（整局維持表F-8的轉出率）
+	lockedCellReel := -1
+	lockedCellPos := -1
+	lockedCellWeightIndex := -1
+	if !canGetFortune {
+		emptyPositions := []struct{ reel, pos int }{}
+		for i := 0; i < TOPUP_REEL_AMOUNT; i++ {
+			for j := 0; j < TOPUP_REEL_LENGTH; j++ {
+				if plateData[i][j] == 0 {
+					emptyPositions = append(emptyPositions, struct{ reel, pos int }{i, j})
+				}
+			}
+		}
+
+		if len(emptyPositions) > 0 {
+			randomIndex := rand.Intn(len(emptyPositions))
+			selectedPos := emptyPositions[randomIndex]
+			lockedCellReel = selectedPos.reel
+			lockedCellPos = selectedPos.pos
+			lockedCellWeightIndex = topUpGroup + 2 // 黃金TopUp: Normal=2, Super=3
+		}
+	}
+
+	remainingSpins := 3
+	emptySpinCount := 0
+	hasResetOnce := false
+
+	for remainingSpins > 0 {
+		remainingSpins--
+		actually_spin_num++
+
+		hasNewPlate := false
+		prevTotalWin := totalWin
+
+		// F-9 對每個空格決定轉出率（分兩階段：先決定，再處理收集）
+		// 第一步：先決定所有空格要轉出什麼，暫存結果
+		newPlates := make(map[string]int) // key: "i-j", value: TOPUP_RESULT_GOLD or TOPUP_RESULT_GREEN
+
+		for i := 0; i < TOPUP_REEL_AMOUNT; i++ {
+			for j := 0; j < TOPUP_REEL_LENGTH; j++ {
+				if plateData[i][j] == 0 {
+					var cellResult int
+					if lockedCellWeightIndex != -1 && i == lockedCellReel && j == lockedCellPos {
+						_, cellResult = tool_function.GetResultByWeight(probSetting.TopUpSpecialCellResult, probSetting.TopUpSpecialCellWeight[lockedCellWeightIndex])
+					} else {
+						weightIndex := topUpGroup + 2 // 黃金TopUp: Normal=2, Super=3
+						_, cellResult = tool_function.GetResultByWeight(probSetting.TopUpCellResult, probSetting.TopUpCellWeight[weightIndex])
+					}
+
+					if cellResult == TOPUP_RESULT_GOLD || cellResult == TOPUP_RESULT_GREEN {
+						key := fmt.Sprintf("%d-%d", i, j)
+						newPlates[key] = cellResult
+						hasNewPlate = true
+					}
+				}
+			}
+		}
+
+		// 第二步：先處理所有金盤（收集紅盤）
+		for key, cellResult := range newPlates {
+			if cellResult == TOPUP_RESULT_GOLD {
+				var i, j int
+				fmt.Sscanf(key, "%d-%d", &i, &j)
+
+				plateData[i][j] = SYMBOL_GOLD_PLATE
+				// 吸收所有紅盤分數
+				for ri := 0; ri < TOPUP_REEL_AMOUNT; ri++ {
+					for rj := 0; rj < TOPUP_REEL_LENGTH; rj++ {
+						if plateData[ri][rj] == SYMBOL_RED_PLATE {
+							plateScores[i][j] += plateScores[ri][rj]
+						}
+					}
+				}
+			}
+		}
+
+		// 第三步：再處理所有綠盤（收集所有盤子，包括剛剛的金盤）
+		for key, cellResult := range newPlates {
+			if cellResult == TOPUP_RESULT_GREEN {
+				var i, j int
+				fmt.Sscanf(key, "%d-%d", &i, &j)
+
+				plateData[i][j] = SYMBOL_GREEN_PLATE
+				// 吸收所有紅盤+金盤+綠盤分數
+				for ri := 0; ri < TOPUP_REEL_AMOUNT; ri++ {
+					for rj := 0; rj < TOPUP_REEL_LENGTH; rj++ {
+						if plateData[ri][rj] == SYMBOL_RED_PLATE ||
+							plateData[ri][rj] == SYMBOL_GOLD_PLATE ||
+							plateData[ri][rj] == SYMBOL_GREEN_PLATE {
+							plateScores[i][j] += plateScores[ri][rj]
+						}
+					}
+				}
+			}
+		}
+
+		// 每手轉完檢查是否滿盤
+		isFullBoard := true
+		for i := 0; i < TOPUP_REEL_AMOUNT; i++ {
+			for j := 0; j < TOPUP_REEL_LENGTH; j++ {
+				if plateData[i][j] == 0 {
+					isFullBoard = false
+					break
+				}
+			}
+			if !isFullBoard {
+				break
+			}
+		}
+
+		// 如果滿盤，獲得Fortune並結束
+		if isFullBoard {
+			dataRecorder.TopUpAddFullBoard(FG_TYPE_GOLDEN_TOPUP, topUpGroup, actually_spin_num)
+			dataRecorder.GoldenTopUpAddFullBoardByBoard(topUpGroup, boardNum, actually_spin_num)
+			var fortuneWin int64
+			if isStatsOnlyMode {
+				// 統計模式下不真正觸發JP
+				fortuneWin = 0
+			} else {
+				fortuneWin = jackpotManager.WinJackpot(JACKPOT_INDEX_FORTUNE)
+			}
+			dataRecorder.SpecialGameAddJackpotWin(JACKPOT_INDEX_FORTUNE, fortuneWin)
+			totalWin += fortuneWin
+			break // 滿盤直接結束
+		}
+
+		// 如果有新盤轉出，重置手數
+		if hasNewPlate {
+			remainingSpins = 3
+			emptySpinCount = 0
+		} else {
+			emptySpinCount++
+			// 只有前3手都沒轉出，才重置手數（僅一次）
+			if actually_spin_num == 3 && emptySpinCount == 3 && !hasResetOnce {
+				remainingSpins = 3
+				hasResetOnce = true
+				emptySpinCount = 0
+			}
+		}
+		recordFGSpin(fgDetail, plateData, plateScores, totalWin-prevTotalWin, totalWin, boardNum, remainingSpins)
+	}
+
+	// 計算金盤和綠盤數量
+	goldPlateCount := 0
+	greenPlateCount := 0
+	for i := 0; i < TOPUP_REEL_AMOUNT; i++ {
+		for j := 0; j < TOPUP_REEL_LENGTH; j++ {
+			if plateData[i][j] == SYMBOL_GOLD_PLATE {
+				goldPlateCount++
+			} else if plateData[i][j] == SYMBOL_GREEN_PLATE {
+				greenPlateCount++
+			}
+		}
+	}
+
+	// 計算總贏分（盤面所有分數）
+	for i := 0; i < TOPUP_REEL_AMOUNT; i++ {
+		for j := 0; j < TOPUP_REEL_LENGTH; j++ {
+			topUpWinOnly += int64(plateScores[i][j])
+		}
+	}
+	totalWin = topUpWinOnly // 初始totalWin等於topUpWinOnly（若有Fortune會在迴圈中加上）
+
+	if fgDetail != nil {
+		recordFGSpin(fgDetail, plateData, plateScores, topUpWinOnly, totalWin, boardNum, 0)
+	}
+
+	// 返回totalWin(含Fortune)、topUpWinOnly(不含Fortune)、spin數、金盤數和綠盤數
+	return totalWin, topUpWinOnly, actually_spin_num, goldPlateCount, greenPlateCount
+}
+
+func cloneIntMatrix(src [][]int) [][]int {
+	if src == nil {
+		return nil
+	}
+	dst := make([][]int, len(src))
+	for i := range src {
+		if src[i] != nil {
+			dst[i] = make([]int, len(src[i]))
+			copy(dst[i], src[i])
+		}
+	}
+	return dst
+}
+
+func recordFGSpin(detail *recorder.FGDetail, board [][]int, scores [][]int, win int64, acc int64, boardIndex int, remainingSpins int) {
+	if detail == nil {
+		return
+	}
+	spin := recorder.FGSpin{
+		FGSpinID:       len(detail.FGSpins) + 1,
+		BoardIndex:     boardIndex,
+		Reels:          cloneIntMatrix(board),
+		Win:            win,
+		AccumulatedWin: acc,
+	}
+	if scores != nil {
+		spin.Scores = cloneIntMatrix(scores)
+	}
+	if remainingSpins >= 0 {
+		spin.RemainingSpins = remainingSpins
+	}
+	detail.FGSpins = append(detail.FGSpins, spin)
+}

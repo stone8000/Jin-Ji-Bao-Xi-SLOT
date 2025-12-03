@@ -1,0 +1,1686 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>金樹報喜 </title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Noto Sans TC', 'Microsoft JhengHei', Arial, sans-serif;
+            background: linear-gradient(135deg, #1a0000 0%, #4a0000 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: #ffd700;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: linear-gradient(135deg, rgba(139, 0, 0, 0.95) 0%, rgba(80, 0, 0, 0.95) 100%);
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+            padding: 30px;
+            border: 4px solid rgba(255, 215, 0, 0.6);
+        }
+
+        h1 {
+            text-align: center;
+            color: #ffd700;
+            margin-bottom: 30px;
+            font-size: 2.8em;
+            text-shadow: 0 0 15px rgba(255, 215, 0, 0.8);
+        }
+
+        .controls-panel {
+            background: rgba(0, 0, 0, 0.35);
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 30px;
+            border: 1px solid rgba(255, 215, 0, 0.25);
+            color: #ffd700;
+        }
+
+        .control-row {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .file-upload {
+            flex: 1;
+            min-width: 300px;
+        }
+
+        .file-upload input[type="file"] {
+            display: none;
+        }
+
+        .file-upload label {
+            display: inline-block;
+            padding: 12px 30px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: transform 0.2s;
+        }
+
+        .file-upload label:hover {
+            transform: translateY(-2px);
+        }
+
+        .filter-group {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .filter-group label {
+            font-weight: bold;
+            color: #ffd700;
+        }
+
+        select, input[type="number"] {
+            padding: 8px 15px;
+            border: 2px solid rgba(255, 215, 0, 0.3);
+            border-radius: 8px;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.3s;
+            background: rgba(0, 0, 0, 0.35);
+            color: #fff8dc;
+        }
+
+        select:focus, input[type="number"]:focus {
+            border-color: #ffd700;
+        }
+
+        .btn {
+            padding: 10px 25px;
+            border: none;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-size: 14px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #ef4444 0%, #bc002d 100%);
+            color: white;
+            border: 1px solid rgba(255, 215, 0, 0.5);
+        }
+
+        .btn-secondary {
+            background: rgba(0, 0, 0, 0.5);
+            color: white;
+            border: 1px solid rgba(255, 215, 0, 0.2);
+        }
+
+        .btn-success {
+            background: #28a745;
+            color: white;
+            border: 1px solid rgba(255, 215, 0, 0.2);
+        }
+
+        .btn-warning {
+            background: #ffc107;
+            color: #333;
+        }
+
+        .btn-choice {
+            background: linear-gradient(135deg, #2563eb 0%, #1e3a8a 100%);
+            color: #fff;
+            width: 100%;
+            padding: 16px;
+            font-size: 1rem;
+            border: 1px solid rgba(255,255,255,0.3);
+        }
+
+        .btn-choice.topup {
+            background: linear-gradient(135deg, #f97316 0%, #c2410c 100%);
+        }
+
+        .btn-choice:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .info-panel {
+            background: rgba(0, 0, 0, 0.4);
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 20px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            border: 1px solid rgba(255, 215, 0, 0.25);
+        }
+
+        .info-item {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .info-item label {
+            font-size: 12px;
+            color: #f2d98b;
+            margin-bottom: 5px;
+        }
+
+        .info-item .value {
+            font-size: 20px;
+            font-weight: bold;
+            color: #ffd700;
+            text-shadow: 0 0 6px rgba(0,0,0,0.7);
+        }
+
+        .game-display {
+            background: linear-gradient(135deg, rgba(0,0,0,0.5) 0%, rgba(58,0,0,0.9) 100%);
+            border-radius: 15px;
+            padding: 30px;
+            margin-bottom: 20px;
+            border: 2px solid rgba(255,215,0,0.3);
+            box-shadow: inset 0 0 25px rgba(0,0,0,0.8);
+        }
+
+        .reels-container {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+
+        .reel {
+            background: rgba(0,0,0,0.35);
+            border-radius: 10px;
+            padding: 10px;
+            min-width: 100px;
+            border: 2px solid rgba(255,215,0,0.3);
+        }
+
+        .symbol {
+            width: 90px;
+            height: 90px;
+            margin: 5px auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 14px;
+            font-size: 32px;
+            font-weight: bold;
+            border: 3px solid rgba(255, 215, 0, 0.8);
+            box-shadow: 0 6px 15px rgba(0,0,0,0.5), inset 0 0 15px rgba(255,255,255,0.15);
+            color: #fff6dc;
+            text-shadow: 0 0 8px rgba(0,0,0,0.9);
+            background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.2), rgba(0,0,0,0.7));
+            position: relative;
+        }
+
+        .symbol.spin-placeholder {
+            background: rgba(0,0,0,0.5);
+            border-color: rgba(255,255,255,0.1);
+            animation: spinBlur 0.6s ease-in-out infinite;
+        }
+
+        @keyframes spinBlur {
+            0% { filter: blur(0px); opacity: 0.4; }
+            50% { filter: blur(2px); opacity: 0.9; }
+            100% { filter: blur(0px); opacity: 0.4; }
+        }
+
+        .symbol.wild { background: linear-gradient(135deg, #ffef9f 0%, #f0b90b 100%); color: #6b1b00; }
+        .symbol.scatter-red { background: linear-gradient(135deg, #ff4d4d 0%, #b20000 100%); }
+        .symbol.scatter-gold { background: linear-gradient(135deg, #ffd700 0%, #c28600 100%); color: #6b1b00; }
+        .symbol.bonus { background: linear-gradient(135deg, #43e97b 0%, #0f9b0f 100%); }
+        .symbol.high { background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%); }
+        .symbol.royal { background: linear-gradient(135deg, #88d3ce 0%, #6e45e2 100%); font-size: 28px; font-family: 'Noto Sans TC', 'Times New Roman', serif; }
+        .symbol.low { background: linear-gradient(135deg, #f6d365 0%, #fda085 100%); }
+        .symbol.plate-red { background: linear-gradient(135deg, #ff4d4d 0%, #7a0606 100%); }
+        .symbol.plate-gold { background: linear-gradient(135deg, #ffe259 0%, #ffa751 100%); color:#5c2b00; }
+        .symbol.plate-green { background: linear-gradient(135deg, #64f38c 0%, #26c485 100%); }
+        .symbol.empty { background: rgba(0,0,0,0.6); color: #555; border-color: rgba(255,255,255,0.1); text-shadow: none; }
+        .score-display {
+            position: absolute;
+            bottom: 6px;
+            right: 6px;
+            font-size: 0.75rem;
+            color: #fff;
+            text-shadow: 0 0 4px rgba(0,0,0,0.9);
+        }
+
+        .win-display {
+            text-align: center;
+            color: white;
+            font-size: 28px;
+            font-weight: bold;
+            margin-top: 20px;
+            padding: 15px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 10px;
+        }
+
+        .win-display .amount {
+            font-size: 48px;
+            color: #ffd700;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+
+        .playlist {
+            background: rgba(0,0,0,0.35);
+            border-radius: 10px;
+            padding: 20px;
+            max-height: 400px;
+            overflow-y: auto;
+            border: 1px solid rgba(255,215,0,0.2);
+        }
+
+        .playlist-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .playlist.collapsed #playlistItems {
+            display: none;
+        }
+
+        .playlist-toggle {
+            font-size: 12px;
+            padding: 6px 14px;
+        }
+
+        .playlist-header h3 {
+            margin: 0;
+            color: #ffd700;
+        }
+
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.75);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+        }
+
+        .modal-content {
+            background: linear-gradient(135deg, rgba(139, 0, 0, 0.95) 0%, rgba(80, 0, 0, 0.95) 100%);
+            border: 3px solid rgba(255,215,0,0.5);
+            border-radius: 18px;
+            padding: 30px;
+            width: 90%;
+            max-width: 420px;
+            text-align: center;
+            color: #ffd700;
+            box-shadow: 0 0 30px rgba(0,0,0,0.6);
+        }
+
+        .playlist-item {
+            background: white;
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+            border-left: 4px solid #ddd;
+        }
+
+        .playlist-item:hover {
+            transform: translateX(5px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+
+        .playlist-item.active {
+            border-left-color: #667eea;
+            background: #e7f0ff;
+        }
+
+        .playlist-item.main { border-left-color: #28a745; }
+        .playlist-item.fg { border-left-color: #ffc107; }
+        .playlist-item.bigwin { border-left-color: #dc3545; }
+
+        .playlist-item-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 5px;
+        }
+
+        .playlist-item-title {
+            font-weight: bold;
+            color: #333;
+        }
+
+        .playlist-item-win {
+            color: #28a745;
+            font-weight: bold;
+        }
+
+        .playlist-item-info {
+            font-size: 12px;
+            color: #666;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 30px;
+            background: #e9ecef;
+            border-radius: 15px;
+            overflow: hidden;
+            margin-bottom: 20px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            transition: width 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+        }
+
+        .animation-controls {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin-top: 15px;
+        }
+
+        .speed-control {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .statistics {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 20px;
+            margin-top: 20px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .stat-card .label {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 5px;
+        }
+
+        .stat-card .value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #667eea;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎰 金樹報喜</h1>
+
+        <!-- 控制面板 -->
+        <div class="controls-panel">
+            <div class="control-row">
+                <div class="file-upload">
+                    <input type="file" id="jsonFileInput" accept=".json" multiple />
+                    <label for="jsonFileInput">📂 選擇腳本檔案 (JSON)</label>
+                    <span id="fileName" style="margin-left: 15px; color: #666;"></span>
+                </div>
+            </div>
+
+            <div class="control-row">
+                <div class="filter-group">
+                    <label>遊戲類型：</label>
+                    <select id="gameTypeFilter">
+                        <option value="all">全部</option>
+                        <option value="main">主遊戲</option>
+                        <option value="normal_fg">一般FG</option>
+                        <option value="golden_fg">黃金FG</option>
+                        <option value="normal_topup">一般節節高</option>
+                        <option value="golden_topup">黃金節節高</option>
+                    </select>
+                </div>
+
+                <div class="filter-group">
+                    <label>倍數範圍：</label>
+                    <select id="multipleFilter">
+                        <option value="all">全部</option>
+                        <option value="0">x = 0</option>
+                        <option value="0-1">0 < x < 1</option>
+                        <option value="1-3">1 <= x < 3</option>
+                        <option value="3-5">3 <= x < 5</option>
+                        <option value="5-10">5 <= x < 10</option>
+                        <option value="10-20">10 <= x < 20</option>
+                        <option value="20-50">20 <= x < 50</option>
+                        <option value="50-100">50 <= x < 100</option>
+                        <option value="100-200">100 <= x < 200</option>
+                        <option value="200-300">200 <= x < 300</option>
+                        <option value="300-500">300 <= x < 500</option>
+                        <option value="500-800">500 <= x < 800</option>
+                        <option value="800-1000">800 <= x < 1000</option>
+                        <option value="1000-2000">1000 <= x < 2000</option>
+                        <option value="2000-5000">2000 <= x < 5000</option>
+                        <option value="5000-10000">5000 <= x < 10000</option>
+                        <option value="10000-20000">10000 <= x < 20000</option>
+                        <option value="20000-50000">20000 <= x < 50000</option>
+                        <option value="50000+">50000 <= x</option>
+                    </select>
+                </div>
+
+                <button class="btn btn-primary" id="applyFilter">套用篩選</button>
+                <button class="btn btn-secondary" id="resetFilter">重置</button>
+            </div>
+
+            <div class="control-row">
+                <button class="btn btn-success" id="playBtn" disabled>▶ 播放</button>
+                <button class="btn btn-warning" id="pauseBtn" disabled>⏸ 暫停</button>
+                <button class="btn btn-secondary" id="prevBtn" disabled>⏮ 上一手</button>
+                <button class="btn btn-secondary" id="nextBtn" disabled>⏭ 下一手</button>
+                <button class="btn btn-secondary" id="randomBtn" disabled>🎲 隨機</button>
+                
+                <div class="speed-control">
+                    <label>速度：</label>
+                    <select id="speedSelect">
+                        <option value="2000">慢速 (2s)</option>
+                        <option value="1000" selected>正常 (1s)</option>
+                        <option value="500">快速 (0.5s)</option>
+                        <option value="200">極速 (0.2s)</option>
+                    </select>
+                </div>
+                
+                <div class="speed-control">
+                    <label>連續播放：</label>
+                    <input type="number" id="continuousCount" min="1" max="1000" value="1" style="width: 80px; padding: 8px; border: 2px solid rgba(255, 215, 0, 0.3); border-radius: 8px; background: rgba(0, 0, 0, 0.35); color: #fff8dc;">
+                    <label style="margin-left: 5px;">手</label>
+                </div>
+            </div>
+        </div>
+
+        <!-- 資訊面板 -->
+        <div class="info-panel">
+            <div class="info-item">
+                <label>總手數</label>
+                <div class="value" id="totalSpins">0</div>
+            </div>
+            <div class="info-item">
+                <label>當前手數</label>
+                <div class="value" id="currentSpin">0</div>
+            </div>
+            <div class="info-item">
+                <label>遊戲類型</label>
+                <div class="value" id="currentType">-</div>
+            </div>
+            <div class="info-item">
+                <label>押注</label>
+                <div class="value" id="currentBet">0</div>
+            </div>
+            <div class="info-item">
+                <label>贏分</label>
+                <div class="value" id="currentWin">0</div>
+            </div>
+            <div class="info-item">
+                <label>倍數</label>
+                <div class="value" id="currentMultiple">0x</div>
+            </div>
+            <div class="info-item">
+                <label>總資產</label>
+                <div class="value" id="currentBalance">0</div>
+            </div>
+            <div class="info-item">
+                <label>Wild 殘留</label>
+                <div class="value" id="wildRemain">0</div>
+            </div>
+            <div class="info-item">
+                <label>Wild 轉數</label>
+                <div class="value" id="wildRespin">0</div>
+            </div>
+        </div>
+
+        <!-- 進度條 -->
+        <div class="progress-bar">
+            <div class="progress-fill" id="progressFill" style="width: 0%">0%</div>
+        </div>
+
+        <!-- 遊戲顯示區 -->
+        <div class="game-display">
+            <div class="reels-container" id="reelsContainer">
+                <!-- 動態生成轉輪 -->
+            </div>
+            <div class="win-display">
+                <div>本次贏分</div>
+                <div class="amount" id="winAmount">0</div>
+            </div>
+            <div class="text-center mt-3">
+                <button class="btn btn-primary" id="playFGBtn" style="display:none;">播放特殊遊戲</button>
+            </div>
+        </div>
+
+        <!-- 播放列表 -->
+        <div class="playlist collapsed" id="playlist">
+            <div class="playlist-header">
+                <h3>📋 腳本列表</h3>
+                <button class="btn btn-secondary playlist-toggle" id="playlistToggle">展開列表</button>
+            </div>
+            <div id="playlistItems"></div>
+        </div>
+
+        <!-- 統計資訊 -->
+        <div class="statistics">
+            <h3 style="margin-bottom: 15px; color: #333;">📊 統計資訊</h3>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="label">總押注</div>
+                    <div class="value" id="statTotalBet">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="label">總贏分</div>
+                    <div class="value" id="statTotalWin">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="label">RTP</div>
+                    <div class="value" id="statRTP">0%</div>
+                </div>
+                <div class="stat-card">
+                    <div class="label">最高倍數</div>
+                    <div class="value" id="statMaxMultiple">0x</div>
+                </div>
+                <div class="stat-card">
+                    <div class="label">平均倍數</div>
+                    <div class="value" id="statAvgMultiple">0x</div>
+                </div>
+                <div class="stat-card">
+                    <div class="label">進FG次數</div>
+                    <div class="value" id="statFGCount">0</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="fgChoiceModal" class="modal-overlay" style="display:none;">
+        <div class="modal-content">
+            <h2 class="text-2xl font-bold mb-2">選擇特殊遊戲</h2>
+            <p id="fgChoiceDesc" class="mb-4">此腳本包含特殊遊戲</p>
+            <div class="flex flex-col gap-3">
+                <button id="choiceFGBtn" class="btn btn-choice">免費遊戲 (FG)</button>
+                <button id="choiceTopUpBtn" class="btn btn-choice topup">節節高</button>
+            </div>
+            <button id="choiceCloseBtn" class="btn btn-secondary mt-5">關閉</button>
+        </div>
+    </div>
+
+    <script>
+        // Symbol定義（與金樹報喜遊戲一致，對應原本DEMO）
+        const SYMBOLS = {
+            1: { name: 'WILD', class: 'wild', display: '⭐' },
+            2: { name: 'SCATTER', class: 'scatter-red', display: '🏮' },
+            6: { name: 'SC_GOLD', class: 'scatter-gold', display: '🪙' },
+            99: { name: 'MYSTERY', class: 'bonus', display: '❓' },
+            11: { name: 'M1', class: 'high', display: '🌸' },
+            12: { name: 'M2', class: 'high', display: '🎋' },
+            13: { name: 'M3', class: 'high', display: '🎍' },
+            14: { name: 'M4', class: 'high', display: '🌺' },
+            15: { name: 'M5', class: 'high', display: '🌻' },
+            21: { name: 'A', class: 'royal', display: 'A' },
+            22: { name: 'K', class: 'royal', display: 'K' },
+            23: { name: 'Q', class: 'royal', display: 'Q' },
+            24: { name: 'J', class: 'royal', display: 'J' },
+            25: { name: '10', class: 'royal', display: '10' },
+            101: { name: 'RED_PLATE', class: 'plate-red', display: '🔴' },
+            102: { name: 'GOLD_PLATE', class: 'plate-gold', display: '🟡' },
+            103: { name: 'GREEN_PLATE', class: 'plate-green', display: '🟢' },
+            0: { name: 'EMPTY', class: 'empty', display: '◾' }
+        };
+
+        const GAME_TYPE_NAMES = {
+            'main': '主遊戲',
+            'normal_fg': '一般FG',
+            'golden_fg': '黃金FG',
+            'normal_topup': '一般節節高',
+            'golden_topup': '黃金節節高'
+        };
+
+        // 全局變數
+        let scriptData = null;
+        let loadedScripts = [];
+        let filteredSpins = [];
+        let currentIndex = 0;
+        let isPlaying = false;
+        let playInterval = null;
+        let playSpeed = 1000;
+        let fgPlaybackTimeouts = [];
+        let pendingFGSpin = null;
+        const SYM_WILD = 1;
+        let stickyWildState = new Map();
+        let lastWildRemain = 0;
+        let lastSpinIndex = null;
+
+        // DOM元素
+        const jsonFileInput = document.getElementById('jsonFileInput');
+        const fileName = document.getElementById('fileName');
+        const playBtn = document.getElementById('playBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const randomBtn = document.getElementById('randomBtn');
+        const speedSelect = document.getElementById('speedSelect');
+        const continuousCountInput = document.getElementById('continuousCount');
+        const gameTypeFilter = document.getElementById('gameTypeFilter');
+        const multipleFilter = document.getElementById('multipleFilter');
+        const applyFilter = document.getElementById('applyFilter');
+        const resetFilter = document.getElementById('resetFilter');
+        const playlistEl = document.getElementById('playlist');
+        const playlistToggle = document.getElementById('playlistToggle');
+        const balanceEl = document.getElementById('currentBalance');
+        const wildRemainEl = document.getElementById('wildRemain');
+        const wildRespinEl = document.getElementById('wildRespin');
+        const playFGBtn = document.getElementById('playFGBtn');
+        const fgChoiceModal = document.getElementById('fgChoiceModal');
+        const choiceFGBtn = document.getElementById('choiceFGBtn');
+        const choiceTopUpBtn = document.getElementById('choiceTopUpBtn');
+        const choiceCloseBtn = document.getElementById('choiceCloseBtn');
+        const fgChoiceDesc = document.getElementById('fgChoiceDesc');
+
+        let isPlaylistCollapsed = true;
+        const updatePlaylistToggleLabel = () => {
+            if (!playlistToggle) return;
+            playlistToggle.textContent = isPlaylistCollapsed ? '展開列表' : '收合列表';
+        };
+
+        if (playlistToggle && playlistEl) {
+            playlistEl.classList.toggle('collapsed', isPlaylistCollapsed);
+            updatePlaylistToggleLabel();
+            playlistToggle.addEventListener('click', () => {
+                isPlaylistCollapsed = !isPlaylistCollapsed;
+                playlistEl.classList.toggle('collapsed', isPlaylistCollapsed);
+                updatePlaylistToggleLabel();
+            });
+        }
+
+        if (playFGBtn) {
+            playFGBtn.addEventListener('click', () => {
+                console.log('playFGBtn clicked, pendingFGSpin:', pendingFGSpin);
+                if (pendingFGSpin) {
+                    showFGChoiceModal(pendingFGSpin);
+                } else {
+                    console.error('playFGBtn: pendingFGSpin is null');
+                    alert('沒有可播放的免費遊戲資料');
+                }
+            });
+        }
+        if (choiceCloseBtn) {
+            choiceCloseBtn.addEventListener('click', hideFGChoiceModal);
+        }
+        if (choiceFGBtn) {
+            choiceFGBtn.addEventListener('click', () => {
+                console.log('choiceFGBtn clicked, pendingFGSpin:', pendingFGSpin);
+                if (!pendingFGSpin) {
+                    console.error('choiceFGBtn: pendingFGSpin is missing');
+                    return;
+                }
+                
+                // 檢查當前類型是否是 FG
+                const currentCategory = getFGCategory(pendingFGSpin.fg_type || '');
+                if (currentCategory === 'fg' && pendingFGSpin.fg_detail) {
+                    // 當前類型是 FG，且有詳細資料，直接播放
+                    startFGPlayback(pendingFGSpin);
+                } else if (pendingFGSpin.alternative_fg_type) {
+                    // 檢查替代類型是否是 FG
+                    const alternativeCategory = getFGCategory(pendingFGSpin.alternative_fg_type);
+                    if (alternativeCategory === 'fg') {
+                        // 替代類型是 FG，但沒有詳細資料，提示用戶
+                        alert(`此腳本記錄的是 ${GAME_TYPE_NAMES[pendingFGSpin.fg_type] || pendingFGSpin.fg_type}，沒有 ${GAME_TYPE_NAMES[pendingFGSpin.alternative_fg_type] || pendingFGSpin.alternative_fg_type} 的詳細資料。\n\n請選擇播放已記錄的類型。`);
+                    } else {
+                        console.warn('choiceFGBtn: neither current nor alternative type is fg');
+                    }
+                } else {
+                    console.warn('choiceFGBtn: category is not fg, it is:', currentCategory);
+                }
+            });
+        }
+        if (choiceTopUpBtn) {
+            choiceTopUpBtn.addEventListener('click', () => {
+                console.log('choiceTopUpBtn clicked, pendingFGSpin:', pendingFGSpin);
+                if (!pendingFGSpin) {
+                    console.error('choiceTopUpBtn: pendingFGSpin is missing');
+                    return;
+                }
+                
+                // 檢查當前類型是否是節節高
+                const currentCategory = getFGCategory(pendingFGSpin.fg_type || '');
+                if (currentCategory === 'topup' && pendingFGSpin.fg_detail) {
+                    // 當前類型是節節高，且有詳細資料，直接播放
+                    startFGPlayback(pendingFGSpin);
+                } else if (pendingFGSpin.alternative_fg_type) {
+                    // 檢查替代類型是否是節節高
+                    const alternativeCategory = getFGCategory(pendingFGSpin.alternative_fg_type);
+                    if (alternativeCategory === 'topup') {
+                        // 替代類型是節節高，但沒有詳細資料，提示用戶
+                        alert(`此腳本記錄的是 ${GAME_TYPE_NAMES[pendingFGSpin.fg_type] || pendingFGSpin.fg_type}，沒有 ${GAME_TYPE_NAMES[pendingFGSpin.alternative_fg_type] || pendingFGSpin.alternative_fg_type} 的詳細資料。\n\n請選擇播放已記錄的類型。`);
+                    } else {
+                        console.warn('choiceTopUpBtn: neither current nor alternative type is topup');
+                    }
+                } else {
+                    console.warn('choiceTopUpBtn: category is not topup, it is:', currentCategory);
+                }
+            });
+        }
+
+        // 檔案上傳處理
+        jsonFileInput.addEventListener('change', function(e) {
+            const files = Array.from(e.target.files || []);
+            if (files.length === 0) {
+                return;
+            }
+            fileName.textContent = files.map(file => file.name).join(', ');
+            loadMultipleScripts(files);
+        });
+
+        function clearFGPlayback() {
+            fgPlaybackTimeouts.forEach(timeout => clearTimeout(timeout));
+            fgPlaybackTimeouts = [];
+        }
+
+        function showFGChoiceModal(spin) {
+            if (!spin || !spin.is_trigger_fg) {
+                console.error('showFGChoiceModal: spin or is_trigger_fg is missing', spin);
+                return;
+            }
+            pendingFGSpin = spin;
+            
+            // 檢查是否有另一種選擇
+            const hasAlternative = spin.alternative_fg_type && spin.alternative_fg_type !== '';
+            const currentType = spin.fg_type || '';
+            const alternativeType = spin.alternative_fg_type || '';
+            
+            console.log('showFGChoiceModal: currentType:', currentType, 'alternativeType:', alternativeType, 'hasAlternative:', hasAlternative);
+            
+            if (fgChoiceModal) {
+                fgChoiceModal.style.display = 'flex';
+            }
+            if (fgChoiceDesc) {
+                if (hasAlternative) {
+                    fgChoiceDesc.textContent = `此腳本記錄了 ${GAME_TYPE_NAMES[currentType] || currentType}，但也可以選擇 ${GAME_TYPE_NAMES[alternativeType] || alternativeType}。請選擇要播放的類型：`;
+                } else {
+                    fgChoiceDesc.textContent = `此腳本包含 ${GAME_TYPE_NAMES[currentType] || currentType || '特殊遊戲'}`;
+                }
+            }
+            
+            // 如果有另一種選擇，兩個按鈕都啟用
+            if (hasAlternative) {
+                const currentCategory = getFGCategory(currentType);
+                const alternativeCategory = getFGCategory(alternativeType);
+                
+                if (choiceFGBtn) {
+                    // 如果當前類型或替代類型是 FG，則啟用 FG 按鈕
+                    choiceFGBtn.disabled = currentCategory !== 'fg' && alternativeCategory !== 'fg';
+                    // 更新按鈕文字，顯示對應的類型
+                    if (currentCategory === 'fg') {
+                        choiceFGBtn.textContent = `免費遊戲 (${GAME_TYPE_NAMES[currentType] || currentType})`;
+                    } else if (alternativeCategory === 'fg') {
+                        choiceFGBtn.textContent = `免費遊戲 (${GAME_TYPE_NAMES[alternativeType] || alternativeType})`;
+                    }
+                }
+                if (choiceTopUpBtn) {
+                    // 如果當前類型或替代類型是節節高，則啟用節節高按鈕
+                    choiceTopUpBtn.disabled = currentCategory !== 'topup' && alternativeCategory !== 'topup';
+                    // 更新按鈕文字，顯示對應的類型
+                    if (currentCategory === 'topup') {
+                        choiceTopUpBtn.textContent = `節節高 (${GAME_TYPE_NAMES[currentType] || currentType})`;
+                    } else if (alternativeCategory === 'topup') {
+                        choiceTopUpBtn.textContent = `節節高 (${GAME_TYPE_NAMES[alternativeType] || alternativeType})`;
+                    }
+                }
+            } else {
+                // 沒有另一種選擇，使用原來的邏輯
+                const category = getFGCategory(currentType);
+                if (choiceFGBtn) {
+                    choiceFGBtn.disabled = category !== 'fg';
+                    choiceFGBtn.textContent = '免費遊戲 (FG)';
+                }
+                if (choiceTopUpBtn) {
+                    choiceTopUpBtn.disabled = category !== 'topup';
+                    choiceTopUpBtn.textContent = '節節高';
+                }
+            }
+        }
+
+        function hideFGChoiceModal() {
+            if (fgChoiceModal) {
+                fgChoiceModal.style.display = 'none';
+            }
+        }
+
+        function getFGCategory(detailType) {
+            if (!detailType) return '';
+            if (detailType.includes('topup')) return 'topup';
+            if (detailType.includes('fg')) return 'fg';
+            return '';
+        }
+
+        function startFGPlayback(spin) {
+            hideFGChoiceModal();
+            if (!spin || !spin.fg_detail) {
+                console.error('startFGPlayback: spin or fg_detail is missing', spin);
+                return;
+            }
+            
+            if (!spin.fg_detail.fg_spins || !Array.isArray(spin.fg_detail.fg_spins) || spin.fg_detail.fg_spins.length === 0) {
+                console.error('startFGPlayback: fg_spins is missing or empty', spin.fg_detail);
+                alert('此腳本沒有免費遊戲資料');
+                return;
+            }
+            
+            clearFGPlayback();
+            const fgSpins = spin.fg_detail.fg_spins;
+            console.log('startFGPlayback: playing', fgSpins.length, 'FG spins');
+            
+            fgSpins.forEach((fgSpin, idx) => {
+                const timeout = setTimeout(() => {
+                    if (fgSpin.reels) {
+                        displayReels(fgSpin.reels, fgSpin.scores || fgSpin.score_grid, { animate: false });
+                    }
+                    if (fgSpin.accumulated_win !== undefined) {
+                        document.getElementById('winAmount').textContent = fgSpin.accumulated_win;
+                    }
+                }, idx * 800);
+                fgPlaybackTimeouts.push(timeout);
+            });
+        }
+
+        function readJsonFile(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    try {
+                        const json = JSON.parse(event.target.result);
+                        resolve(json);
+                    } catch (error) {
+                        reject(error);
+                    }
+                };
+                reader.onerror = () => reject(reader.error);
+                reader.readAsText(file);
+            });
+        }
+
+        async function loadMultipleScripts(files) {
+            try {
+                const dataList = await Promise.all(files.map(file => readJsonFile(file)));
+                loadedScripts = dataList.map((data, index) => ({
+                    fileName: files[index].name,
+                    data
+                }));
+
+                const mergedData = mergeScripts(loadedScripts);
+                if (!mergedData || !mergedData.spins || mergedData.spins.length === 0) {
+                    alert('腳本中沒有可播放的資料');
+                    return;
+                }
+                prepareScriptData(mergedData);
+            } catch (error) {
+                alert('載入腳本失敗：' + error.message);
+            }
+        }
+
+        function mergeScripts(scriptList) {
+            if (!scriptList || scriptList.length === 0) {
+                return null;
+            }
+
+            const merged = {
+                game_info: {
+                    game_name: scriptList.map(s => s.data?.game_info?.game_name || s.fileName).join(', '),
+                    version: scriptList.map(s => s.data?.game_info?.version || '-').join(', '),
+                    record_time: new Date().toISOString(),
+                    total_spins: 0,
+                    description: `合併 ${scriptList.length} 個腳本`
+                },
+                spins: [],
+                statistics: {
+                    total_bet: 0,
+                    total_win: 0,
+                    rtp: 0,
+                    max_multiple: 0,
+                    avg_multiple: 0,
+                    fg_trigger_count: 0,
+                    normal_fg_count: 0,
+                    golden_fg_count: 0,
+                    normal_topup_count: 0,
+                    golden_topup_count: 0,
+                    multiple_distribution: {}
+                }
+            };
+
+            let spinCounter = 1;
+
+            scriptList.forEach((script, idx) => {
+                const spins = Array.isArray(script.data?.spins) ? script.data.spins : [];
+                const sourceLabel = script.fileName || script.data?.game_info?.description || `腳本${idx + 1}`;
+
+                spins.forEach(spin => {
+                    const clone = JSON.parse(JSON.stringify(spin));
+                    clone.spin_id = spinCounter++;
+                    clone.source = sourceLabel;
+                    merged.spins.push(clone);
+                });
+
+                accumulateStatistics(merged.statistics, script.data?.statistics, spins);
+            });
+
+            merged.game_info.total_spins = merged.spins.length;
+            if (merged.statistics.total_bet > 0) {
+                merged.statistics.rtp = (merged.statistics.total_win / merged.statistics.total_bet) * 100;
+                merged.statistics.avg_multiple = merged.statistics.total_win / merged.statistics.total_bet;
+            }
+
+            return merged;
+        }
+
+        function accumulateStatistics(target, sourceStats, spinsFallback) {
+            if (sourceStats) {
+                target.total_bet += sourceStats.total_bet || 0;
+                target.total_win += sourceStats.total_win || 0;
+                target.max_multiple = Math.max(target.max_multiple, sourceStats.max_multiple || 0);
+                target.fg_trigger_count += sourceStats.fg_trigger_count || 0;
+                target.normal_fg_count += sourceStats.normal_fg_count || 0;
+                target.golden_fg_count += sourceStats.golden_fg_count || 0;
+                target.normal_topup_count += sourceStats.normal_topup_count || 0;
+                target.golden_topup_count += sourceStats.golden_topup_count || 0;
+
+                const distribution = sourceStats.multiple_distribution || {};
+                Object.keys(distribution).forEach(key => {
+                    target.multiple_distribution[key] = (target.multiple_distribution[key] || 0) + distribution[key];
+                });
+                return;
+            }
+
+            if (!spinsFallback) return;
+
+            spinsFallback.forEach(spin => {
+                const bet = spin.bet || 0;
+                const win = spin.win || 0;
+                const multiple = spin.win_multiple || (bet > 0 ? win / bet : 0);
+
+                target.total_bet += bet;
+                target.total_win += win;
+                target.max_multiple = Math.max(target.max_multiple, multiple);
+                if (spin.is_trigger_fg) target.fg_trigger_count++;
+                switch (spin.type) {
+                    case 'normal_fg':
+                        target.normal_fg_count++;
+                        break;
+                    case 'golden_fg':
+                        target.golden_fg_count++;
+                        break;
+                    case 'normal_topup':
+                        target.normal_topup_count++;
+                        break;
+                    case 'golden_topup':
+                        target.golden_topup_count++;
+                        break;
+                }
+                const key = getMultipleRangeKey(multiple);
+                target.multiple_distribution[key] = (target.multiple_distribution[key] || 0) + 1;
+            });
+        }
+
+        function getMultipleRangeKey(multiple) {
+            if (!multiple && multiple !== 0) return 'unknown';
+            if (multiple === 0) return 'x_eq_0';
+            if (multiple < 1) return 'x_0_1';
+            if (multiple < 3) return 'x_1_3';
+            if (multiple < 5) return 'x_3_5';
+            if (multiple < 10) return 'x_5_10';
+            if (multiple < 20) return 'x_10_20';
+            if (multiple < 50) return 'x_20_50';
+            if (multiple < 100) return 'x_50_100';
+            if (multiple < 200) return 'x_100_200';
+            if (multiple < 300) return 'x_200_300';
+            if (multiple < 500) return 'x_300_500';
+            if (multiple < 800) return 'x_500_800';
+            if (multiple < 1000) return 'x_800_1000';
+            if (multiple < 2000) return 'x_1000_2000';
+            if (multiple < 5000) return 'x_2000_5000';
+            if (multiple < 10000) return 'x_5000_10000';
+            if (multiple < 20000) return 'x_10000_20000';
+            if (multiple < 50000) return 'x_20000_50000';
+            return 'x_50000_plus';
+        }
+
+        function prepareScriptData(data) {
+            scriptData = data || {};
+            const spins = Array.isArray(scriptData.spins) ? scriptData.spins : [];
+            let balance = Number(scriptData.game_info?.initial_balance) || 0;
+
+            spins.forEach(spin => {
+                spin.bet = Number(spin.bet) || 0;
+                spin.win = Number(spin.win) || 0;
+                if (typeof spin.win_multiple !== 'number' || Number.isNaN(spin.win_multiple)) {
+                    spin.win_multiple = spin.bet > 0 ? spin.win / spin.bet : 0;
+                }
+                balance += spin.win - spin.bet;
+                spin.balance_after = balance;
+            });
+
+            filteredSpins = spins;
+            currentIndex = 0;
+            resetStickyPlaybackState();
+
+            const hasData = filteredSpins.length > 0;
+            playBtn.disabled = !hasData;
+            pauseBtn.disabled = !hasData;
+            prevBtn.disabled = !hasData;
+            nextBtn.disabled = !hasData;
+            randomBtn.disabled = !hasData;
+
+            if (!hasData) {
+                alert('腳本中沒有可播放的資料');
+                return;
+            }
+
+            updatePlaylist();
+            updateStatistics();
+            showSpin(currentIndex);
+        }
+
+        // 套用篩選
+        applyFilter.addEventListener('click', function() {
+            if (!scriptData) return;
+
+            const typeFilter = gameTypeFilter.value;
+            const multFilter = multipleFilter.value;
+
+            filteredSpins = scriptData.spins.filter(spin => {
+                // 類型篩選
+                if (typeFilter !== 'all') {
+                    // 如果篩選的是特殊遊戲類型，檢查是否有該類型的FG
+                    if (typeFilter === 'normal_fg' || typeFilter === 'golden_fg' || 
+                        typeFilter === 'normal_topup' || typeFilter === 'golden_topup') {
+                        // 檢查主遊戲是否觸發了該類型的FG（包括主類型和替代類型）
+                        if (!spin.is_trigger_fg) {
+                            return false;
+                        }
+                        const hasPrimaryType = spin.fg_type === typeFilter;
+                        const hasAlternativeType = spin.alternative_fg_type === typeFilter;
+                        if (!hasPrimaryType && !hasAlternativeType) {
+                            return false;
+                        }
+                    } else if (spin.type !== typeFilter) {
+                        // 其他類型直接比對
+                        return false;
+                    }
+                }
+
+                // 倍數篩選：計算包含FG的總倍數
+                if (multFilter !== 'all') {
+                    let totalWin = spin.win;
+                    // 如果有FG，加上FG贏分
+                    if (spin.fg_detail && spin.fg_detail.total_fg_win > 0) {
+                        totalWin += spin.fg_detail.total_fg_win;
+                    }
+                    const multiple = spin.bet > 0 ? totalWin / spin.bet : 0;
+                    
+                    switch (multFilter) {
+                        case '0': return multiple === 0;
+                        case '0-1': return multiple > 0 && multiple < 1;
+                        case '1-3': return multiple >= 1 && multiple < 3;
+                        case '3-5': return multiple >= 3 && multiple < 5;
+                        case '5-10': return multiple >= 5 && multiple < 10;
+                        case '10-20': return multiple >= 10 && multiple < 20;
+                        case '20-50': return multiple >= 20 && multiple < 50;
+                        case '50-100': return multiple >= 50 && multiple < 100;
+                        case '100-200': return multiple >= 100 && multiple < 200;
+                        case '200-300': return multiple >= 200 && multiple < 300;
+                        case '300-500': return multiple >= 300 && multiple < 500;
+                        case '500-800': return multiple >= 500 && multiple < 800;
+                        case '800-1000': return multiple >= 800 && multiple < 1000;
+                        case '1000-2000': return multiple >= 1000 && multiple < 2000;
+                        case '2000-5000': return multiple >= 2000 && multiple < 5000;
+                        case '5000-10000': return multiple >= 5000 && multiple < 10000;
+                        case '10000-20000': return multiple >= 10000 && multiple < 20000;
+                        case '20000-50000': return multiple >= 20000 && multiple < 50000;
+                        case '50000+': return multiple >= 50000;
+                    }
+                }
+
+                return true;
+            });
+
+            currentIndex = 0;
+            updatePlaylist();
+            resetStickyPlaybackState();
+            
+            // 更新按鈕狀態
+            const hasData = filteredSpins.length > 0;
+            playBtn.disabled = !hasData;
+            pauseBtn.disabled = !hasData;
+            prevBtn.disabled = !hasData;
+            nextBtn.disabled = !hasData;
+            randomBtn.disabled = !hasData;
+            
+            // 停止當前播放
+            stopPlaying();
+            
+            if (hasData) {
+                showSpin(currentIndex);
+            } else {
+                // 清空顯示
+                document.getElementById('reelsContainer').innerHTML = '<div class="text-white">沒有符合篩選條件的資料</div>';
+                document.getElementById('totalSpins').textContent = '0';
+                document.getElementById('currentSpin').textContent = '0';
+                document.getElementById('currentType').textContent = '-';
+                document.getElementById('currentBet').textContent = '-';
+                document.getElementById('currentWin').textContent = '-';
+                document.getElementById('currentMultiple').textContent = '-';
+                document.getElementById('winAmount').textContent = '-';
+                if (balanceEl) balanceEl.textContent = '-';
+                if (wildRemainEl) wildRemainEl.textContent = '-';
+                if (wildRespinEl) wildRespinEl.textContent = '-';
+                if (playFGBtn) playFGBtn.style.display = 'none';
+            }
+        });
+
+        // 重置篩選
+        resetFilter.addEventListener('click', function() {
+            gameTypeFilter.value = 'all';
+            multipleFilter.value = 'all';
+            if (scriptData) {
+                filteredSpins = scriptData.spins;
+                currentIndex = 0;
+                updatePlaylist();
+                resetStickyPlaybackState();
+                
+                // 更新按鈕狀態
+                const hasData = filteredSpins.length > 0;
+                playBtn.disabled = !hasData;
+                pauseBtn.disabled = !hasData;
+                prevBtn.disabled = !hasData;
+                nextBtn.disabled = !hasData;
+                randomBtn.disabled = !hasData;
+                
+                // 停止當前播放
+                stopPlaying();
+                
+                if (hasData) {
+                    showSpin(currentIndex);
+                }
+            }
+        });
+
+        // 播放控制
+        playBtn.addEventListener('click', function() {
+            if (!isPlaying) {
+                isPlaying = true;
+                playBtn.textContent = '⏸ 播放中...';
+                const continuousCount = parseInt(continuousCountInput.value) || 1;
+                playContinuous(continuousCount);
+            }
+        });
+
+        // 連續播放N手
+        function playContinuous(count) {
+            if (!isPlaying || !filteredSpins || filteredSpins.length === 0) {
+                stopPlaying();
+                return;
+            }
+            
+            // 確保索引在有效範圍內
+            if (currentIndex < 0) currentIndex = 0;
+            if (currentIndex >= filteredSpins.length) {
+                stopPlaying();
+                return;
+            }
+
+            let playedInGroup = 0;
+            
+            const playNextInGroup = () => {
+                if (!isPlaying) {
+                    return;
+                }
+
+                if (currentIndex >= filteredSpins.length) {
+                    stopPlaying();
+                    return;
+                }
+
+                // 顯示當前手
+                showSpin(currentIndex);
+                playedInGroup++;
+
+                // 如果這組還沒播完，繼續播下一手
+                if (playedInGroup < count && currentIndex < filteredSpins.length - 1) {
+                    currentIndex++;
+                    setTimeout(playNextInGroup, playSpeed);
+                } else {
+                    // 這組播完了，如果還有下一手，繼續下一組
+                    if (currentIndex < filteredSpins.length - 1) {
+                        currentIndex++;
+                        setTimeout(() => {
+                            if (isPlaying) {
+                                playContinuous(count);
+                            }
+                        }, playSpeed);
+                    } else {
+                        stopPlaying();
+                    }
+                }
+            };
+
+            playNextInGroup();
+        }
+
+        pauseBtn.addEventListener('click', function() {
+            stopPlaying();
+        });
+
+        function stopPlaying() {
+            isPlaying = false;
+            playBtn.textContent = '▶ 播放';
+            if (playInterval) {
+                clearInterval(playInterval);
+                playInterval = null;
+            }
+        }
+
+        prevBtn.addEventListener('click', function() {
+            if (currentIndex > 0) {
+                currentIndex--;
+                showSpin(currentIndex);
+            }
+        });
+
+        nextBtn.addEventListener('click', function() {
+            if (currentIndex < filteredSpins.length - 1) {
+                currentIndex++;
+                showSpin(currentIndex);
+            }
+        });
+
+        randomBtn.addEventListener('click', function() {
+            if (filteredSpins.length > 0) {
+                currentIndex = Math.floor(Math.random() * filteredSpins.length);
+                showSpin(currentIndex);
+            }
+        });
+
+        speedSelect.addEventListener('change', function() {
+            playSpeed = parseInt(this.value);
+            if (isPlaying) {
+                stopPlaying();
+                playBtn.click(); // 重新開始播放
+            }
+        });
+
+        // 顯示指定手的腳本
+        function resetStickyPlaybackState() {
+            stickyWildState.clear();
+            lastWildRemain = 0;
+            lastSpinIndex = null;
+        }
+
+        function cloneMatrix(matrix) {
+            if (!Array.isArray(matrix)) return [];
+            return matrix.map(col => Array.isArray(col) ? [...col] : []);
+        }
+
+        function getScoreValueFromGrid(grid, colIdx, rowIdx) {
+            if (!Array.isArray(grid) || !Array.isArray(grid[colIdx])) return 0;
+            const value = grid[colIdx][rowIdx];
+            return typeof value === 'number' ? value : 0;
+        }
+
+        function rebuildStickyStateFromSpin(spin) {
+            stickyWildState.clear();
+            if (!spin || !Array.isArray(spin.reels)) {
+                lastWildRemain = 0;
+                return;
+            }
+            const grid = spin.score_grid;
+            spin.reels.forEach((col, colIdx) => {
+                if (!Array.isArray(col)) return;
+                col.forEach((symbol, rowIdx) => {
+                    if (symbol === SYM_WILD) {
+                        const key = `${colIdx}-${rowIdx}`;
+                        stickyWildState.set(key, {
+                            score: getScoreValueFromGrid(grid, colIdx, rowIdx),
+                            remain: spin.wild_respin || 0
+                        });
+                    }
+                });
+            });
+            lastWildRemain = spin.wild_respin || 0;
+        }
+
+        function updateStickyStateSequential(spin) {
+            if (!spin) {
+                stickyWildState.clear();
+                lastWildRemain = 0;
+                return;
+            }
+            if (!spin.wild_respin || spin.wild_respin <= 0) {
+                stickyWildState.clear();
+                lastWildRemain = 0;
+                return;
+            }
+            const nextState = new Map();
+            stickyWildState.forEach((info, key) => {
+                nextState.set(key, {
+                    score: info.score,
+                    remain: spin.wild_respin
+                });
+            });
+            if (Array.isArray(spin.reels)) {
+                spin.reels.forEach((col, colIdx) => {
+                    if (!Array.isArray(col)) return;
+                    col.forEach((symbol, rowIdx) => {
+                        if (symbol === SYM_WILD) {
+                            const key = `${colIdx}-${rowIdx}`;
+                            nextState.set(key, {
+                                score: getScoreValueFromGrid(spin.score_grid, colIdx, rowIdx),
+                                remain: spin.wild_respin
+                            });
+                        }
+                    });
+                });
+            }
+            stickyWildState = nextState;
+            lastWildRemain = spin.wild_respin;
+        }
+
+        function prepareReelsWithSticky(spin) {
+            const reelsClone = cloneMatrix(spin.reels);
+            const scoreClone = cloneMatrix(spin.score_grid);
+            stickyWildState.forEach((info, key) => {
+                const [colIdx, rowIdx] = key.split('-').map(Number);
+                if (!Array.isArray(reelsClone[colIdx])) {
+                    reelsClone[colIdx] = [];
+                }
+                reelsClone[colIdx][rowIdx] = SYM_WILD;
+                if (!Array.isArray(scoreClone[colIdx])) {
+                    scoreClone[colIdx] = [];
+                }
+                if (typeof scoreClone[colIdx][rowIdx] !== 'number' || scoreClone[colIdx][rowIdx] === 0) {
+                    scoreClone[colIdx][rowIdx] = info.score || 0;
+                }
+            });
+            return { reels: reelsClone, scoreGrid: scoreClone };
+        }
+
+        function showSpin(index) {
+            if (!filteredSpins || filteredSpins.length === 0) {
+                console.warn('showSpin: filteredSpins is empty');
+                return;
+            }
+            
+            // 確保索引在有效範圍內
+            if (index < 0) index = 0;
+            if (index >= filteredSpins.length) index = filteredSpins.length - 1;
+            currentIndex = index;
+
+            clearFGPlayback();
+            hideFGChoiceModal();
+            pendingFGSpin = null;
+
+            const spin = filteredSpins[index];
+            if (!spin) {
+                console.error('showSpin: spin is null at index', index);
+                return;
+            }
+
+            const isSequentialForward = lastSpinIndex !== null && index === lastSpinIndex + 1;
+            if (isSequentialForward) {
+                updateStickyStateSequential(spin);
+            } else {
+                rebuildStickyStateFromSpin(spin);
+            }
+            
+            // 更新資訊面板
+            document.getElementById('totalSpins').textContent = filteredSpins.length;
+            document.getElementById('currentSpin').textContent = index + 1;
+            document.getElementById('currentType').textContent = GAME_TYPE_NAMES[spin.type] || spin.type;
+            document.getElementById('currentBet').textContent = spin.bet;
+            
+            // 計算總贏分（主遊戲 + FG）
+            let totalWin = spin.win;
+            if (spin.fg_detail && spin.fg_detail.total_fg_win > 0) {
+                totalWin += spin.fg_detail.total_fg_win;
+            }
+            document.getElementById('currentWin').textContent = totalWin;
+            
+            // 計算總倍數（包含FG）
+            const totalMultiple = spin.bet > 0 ? totalWin / spin.bet : 0;
+            document.getElementById('currentMultiple').textContent = totalMultiple.toFixed(2) + 'x';
+            if (balanceEl) balanceEl.textContent = (spin.balance_after ?? 0).toLocaleString();
+            if (wildRemainEl) {
+                if (stickyWildState.size > 0 && lastWildRemain > 0) {
+                    wildRemainEl.textContent = lastWildRemain;
+                } else {
+                    wildRemainEl.textContent = '-';
+                }
+            }
+            if (wildRespinEl) {
+                const remainDisplay = typeof spin.wild_respin === 'number' && spin.wild_respin > 0
+                    ? spin.wild_respin
+                    : (lastWildRemain > 0 ? lastWildRemain : '-');
+                wildRespinEl.textContent = remainDisplay;
+            }
+
+            // 更新進度條
+            const progress = ((index + 1) / filteredSpins.length * 100).toFixed(1);
+            document.getElementById('progressFill').style.width = progress + '%';
+            document.getElementById('progressFill').textContent = progress + '%';
+
+            // 顯示轉輪
+            const displayData = prepareReelsWithSticky(spin);
+            displayReels(displayData.reels, displayData.scoreGrid);
+
+            // 顯示贏分
+            document.getElementById('winAmount').textContent = spin.win;
+
+            if (playFGBtn) {
+                // 如果觸發了 FG，且有詳細資料，或者有另一種選擇，都顯示按鈕
+                if (spin.is_trigger_fg && 
+                    ((spin.fg_detail && Array.isArray(spin.fg_detail.fg_spins) && spin.fg_detail.fg_spins.length > 0) ||
+                     (spin.alternative_fg_type && spin.alternative_fg_type !== ''))) {
+                    pendingFGSpin = spin;
+                    playFGBtn.style.display = 'inline-block';
+                    if (spin.fg_detail) {
+                        console.log('showSpin: FG button enabled, fg_detail.type:', spin.fg_detail.type, 'fg_spins.length:', spin.fg_detail.fg_spins.length, 'alternative_fg_type:', spin.alternative_fg_type);
+                    } else {
+                        console.log('showSpin: FG button enabled, fg_type:', spin.fg_type, 'alternative_fg_type:', spin.alternative_fg_type, 'but no fg_detail');
+                    }
+                } else {
+                    pendingFGSpin = null;
+                    playFGBtn.style.display = 'none';
+                    console.log('showSpin: FG button hidden, is_trigger_fg:', spin.is_trigger_fg, 'fg_detail:', spin.fg_detail, 'alternative_fg_type:', spin.alternative_fg_type);
+                }
+            }
+
+            // 更新播放列表選中狀態
+            updatePlaylistSelection(index);
+            lastSpinIndex = index;
+        }
+
+        // 顯示轉輪
+        function displayReels(reels, scoreGrid = null, options = {}) {
+            const container = document.getElementById('reelsContainer');
+            const animate = options.animate !== false;
+
+            if (!reels || reels.length === 0) {
+                container.innerHTML = '<div class="text-white">無盤面資料</div>';
+                return;
+            }
+
+            container.innerHTML = '';
+            reels.forEach((reel, colIdx) => {
+                const reelDiv = document.createElement('div');
+                reelDiv.className = 'reel';
+
+                if (animate) {
+                    reel.forEach(() => {
+                        const placeholder = document.createElement('div');
+                        placeholder.className = 'symbol spin-placeholder';
+                        placeholder.textContent = '';
+                        reelDiv.appendChild(placeholder);
+                    });
+                    setTimeout(() => renderReelColumn(reelDiv, reel, scoreGrid, colIdx), colIdx * 120);
+                } else {
+                    renderReelColumn(reelDiv, reel, scoreGrid, colIdx);
+                }
+
+                container.appendChild(reelDiv);
+            });
+        }
+
+        function renderReelColumn(reelDiv, symbols, scoreGrid, colIdx) {
+            reelDiv.innerHTML = '';
+            symbols.forEach((symbolId, rowIdx) => {
+                const symbolInfo = SYMBOLS[symbolId] || { class: 'low', display: symbolId };
+                const symbolDiv = document.createElement('div');
+                symbolDiv.className = 'symbol ' + symbolInfo.class;
+                symbolDiv.textContent = symbolInfo.display;
+                const scoreValue = scoreGrid && scoreGrid[colIdx] && scoreGrid[colIdx][rowIdx];
+                if (scoreValue > 0) {
+                    const scoreLabel = document.createElement('div');
+                    scoreLabel.className = 'score-display';
+                    scoreLabel.textContent = scoreValue;
+                    symbolDiv.appendChild(scoreLabel);
+                }
+                reelDiv.appendChild(symbolDiv);
+            });
+        }
+
+        // 更新播放列表
+        function updatePlaylist() {
+            const container = document.getElementById('playlistItems');
+            container.innerHTML = '';
+
+            filteredSpins.forEach((spin, index) => {
+                const sourceLabel = spin.source ? ` | ${spin.source}` : '';
+                const item = document.createElement('div');
+                item.className = 'playlist-item ' + spin.type;
+                if (spin.win_multiple >= 10) item.classList.add('bigwin');
+
+                // 計算總贏分和倍數（包含FG）
+                let totalWin = spin.win;
+                if (spin.fg_detail && spin.fg_detail.total_fg_win > 0) {
+                    totalWin += spin.fg_detail.total_fg_win;
+                }
+                const totalMultiple = spin.bet > 0 ? totalWin / spin.bet : 0;
+
+                item.innerHTML = `
+                    <div class="playlist-item-header">
+                        <span class="playlist-item-title">#${index + 1} - ${GAME_TYPE_NAMES[spin.type] || spin.type}${sourceLabel}</span>
+                        <span class="playlist-item-win">+${totalWin} (${totalMultiple.toFixed(2)}x)</span>
+                    </div>
+                    <div class="playlist-item-info">
+                        押注: ${spin.bet} | 類型: ${spin.type}
+                    </div>
+                `;
+
+                item.addEventListener('click', function() {
+                    currentIndex = index;
+                    showSpin(currentIndex);
+                });
+
+                container.appendChild(item);
+            });
+        }
+
+        // 更新播放列表選中狀態
+        function updatePlaylistSelection(index) {
+            const items = document.querySelectorAll('.playlist-item');
+            items.forEach((item, i) => {
+                if (i === index) {
+                    item.classList.add('active');
+                    item.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                } else {
+                    item.classList.remove('active');
+                }
+            });
+        }
+
+        // 更新統計資訊
+        function updateStatistics() {
+            if (!filteredSpins || filteredSpins.length === 0) return;
+
+            let totalBet = 0;
+            let totalWin = 0;
+            let maxMultiple = 0;
+            let fgCount = 0;
+
+            filteredSpins.forEach(spin => {
+                totalBet += spin.bet;
+                
+                // 計算總贏分：主遊戲贏分 + FG贏分
+                let spinTotalWin = spin.win;
+                if (spin.fg_detail && spin.fg_detail.total_fg_win > 0) {
+                    spinTotalWin += spin.fg_detail.total_fg_win;
+                }
+                totalWin += spinTotalWin;
+                
+                // 計算包含FG的倍數
+                const spinMultiple = spin.bet > 0 ? spinTotalWin / spin.bet : 0;
+                if (spinMultiple > maxMultiple) {
+                    maxMultiple = spinMultiple;
+                }
+                
+                if (spin.type !== 'main') {
+                    fgCount++;
+                }
+            });
+
+            const rtp = totalBet > 0 ? (totalWin / totalBet * 100) : 0;
+            const avgMultiple = totalBet > 0 ? (totalWin / totalBet) : 0;
+
+            document.getElementById('statTotalBet').textContent = totalBet.toLocaleString();
+            document.getElementById('statTotalWin').textContent = totalWin.toLocaleString();
+            document.getElementById('statRTP').textContent = rtp.toFixed(2) + '%';
+            document.getElementById('statMaxMultiple').textContent = maxMultiple.toFixed(2) + 'x';
+            document.getElementById('statAvgMultiple').textContent = avgMultiple.toFixed(2) + 'x';
+            document.getElementById('statFGCount').textContent = fgCount;
+        }
+    </script>
+</body>
+</html>
+

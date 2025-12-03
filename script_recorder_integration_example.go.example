@@ -1,0 +1,433 @@
+package main
+
+// 這是一個範例檔案，展示如何在快測流程中整合 ScriptRecorder
+// 請根據實際的專案結構調整 import 路徑和函數調用
+// 
+// 使用時請：
+// 1. 將此檔案複製一份並改名為 .go
+// 2. 取消註解下面的 import 並調整路徑
+// 3. 實作相關的轉換函數
+
+import (
+	"fmt"
+	"time"
+	
+	// 取消註解並調整以下 import 路徑
+	// "your_project/recorder"
+	// "your_project/game"
+)
+
+// ============================================================
+// 範例1：基本使用 - 記錄所有遊戲結果
+// ============================================================
+func Example_BasicUsage() {
+	// 創建腳本記錄器，最多記錄1000手
+	// scriptRecorder := recorder.NewScriptRecorder(1000, "金樹報喜", "1.0")
+	
+	// 快測主循環
+	totalRounds := 100000
+	for i := 0; i < totalRounds; i++ {
+		// 執行主遊戲spin
+		bet := int64(100)
+		// gameResult := game.ProcessMainGame(bet)
+		
+		// 只在記錄器還有空間時記錄
+		// if scriptRecorder.ShouldRecord() {
+		// 	// 準備reels資料（轉換為[][]int格式）
+		// 	reels := convertToReelsFormat(gameResult.Reels)
+		// 	
+		// 	// 準備winLines資料
+		// 	winLines := convertToWinLinesFormat(gameResult.WinLines)
+		// 	
+		// 	// 記錄主遊戲結果
+		// 	scriptRecorder.RecordMainGameSpin(
+		// 		bet,
+		// 		gameResult.Win,
+		// 		reels,
+		// 		winLines,
+		// 		gameResult.IsTriggerFG,
+		// 		gameResult.FGType,
+		// 	)
+		// 	
+		// 	// 如果觸發FG，記錄FG詳情
+		// 	if gameResult.IsTriggerFG {
+		// 		fgDetail := processFGAndGetDetail(gameResult.FGType, bet)
+		// 		scriptRecorder.RecordFGDetail(fgDetail)
+		// 	}
+		// }
+	}
+	
+	// 保存腳本到檔案
+	timestamp := time.Now().Format("20060102_150405")
+	filename := fmt.Sprintf("Script/script_%s.json", timestamp)
+	// err := scriptRecorder.SaveToFile(filename)
+	// if err != nil {
+	// 	fmt.Printf("保存腳本失敗: %v\n", err)
+	// }
+	
+	fmt.Println("範例1完成，文件：", filename)
+}
+
+// ============================================================
+// 範例2：按倍數範圍分類記錄
+// ============================================================
+func Example_RecordByMultiple() {
+	// 為每個倍數範圍創建獨立的記錄器
+	// recorders := map[string]*recorder.ScriptRecorder{
+	// 	"zero":     recorder.NewScriptRecorder(100, "金樹報喜-未中獎", "1.0"),
+	// 	"small":    recorder.NewScriptRecorder(100, "金樹報喜-小贏", "1.0"),
+	// 	"medium":   recorder.NewScriptRecorder(50, "金樹報喜-中贏", "1.0"),
+	// 	"big":      recorder.NewScriptRecorder(30, "金樹報喜-大贏", "1.0"),
+	// 	"super":    recorder.NewScriptRecorder(10, "金樹報喜-超級大贏", "1.0"),
+	// }
+	
+	totalRounds := 100000
+	for i := 0; i < totalRounds; i++ {
+		bet := int64(100)
+		// gameResult := game.ProcessMainGame(bet)
+		
+		// 計算倍數
+		// multiple := float64(gameResult.Win) / float64(bet)
+		
+		// 根據倍數選擇對應的記錄器
+		// var selectedRecorder *recorder.ScriptRecorder
+		// switch {
+		// case multiple == 0:
+		// 	selectedRecorder = recorders["zero"]
+		// case multiple < 3:
+		// 	selectedRecorder = recorders["small"]
+		// case multiple < 10:
+		// 	selectedRecorder = recorders["medium"]
+		// case multiple < 50:
+		// 	selectedRecorder = recorders["big"]
+		// default:
+		// 	selectedRecorder = recorders["super"]
+		// }
+		
+		// 記錄到對應的記錄器
+		// if selectedRecorder != nil && selectedRecorder.ShouldRecord() {
+		// 	reels := convertToReelsFormat(gameResult.Reels)
+		// 	winLines := convertToWinLinesFormat(gameResult.WinLines)
+		// 	
+		// 	selectedRecorder.RecordMainGameSpin(
+		// 		bet,
+		// 		gameResult.Win,
+		// 		reels,
+		// 		winLines,
+		// 		gameResult.IsTriggerFG,
+		// 		gameResult.FGType,
+		// 	)
+		// }
+	}
+	
+	// 保存所有記錄器的結果
+	timestamp := time.Now().Format("20060102_150405")
+	// for category, rec := range recorders {
+	// 	filename := fmt.Sprintf("Script/script_%s_%s.json", category, timestamp)
+	// 	rec.SaveToFile(filename)
+	// }
+	
+	fmt.Println("範例2完成，時間戳：", timestamp)
+}
+
+// ============================================================
+// 範例3：只記錄特殊事件（高倍、FG觸發等）
+// ============================================================
+func Example_RecordSpecialEvents() {
+	// 創建記錄器，專門記錄特殊事件
+	// highWinRecorder := recorder.NewScriptRecorder(100, "金樹報喜-高倍", "1.0")
+	// fgRecorder := recorder.NewScriptRecorder(100, "金樹報喜-FG觸發", "1.0")
+	
+	totalRounds := 100000
+	for i := 0; i < totalRounds; i++ {
+		bet := int64(100)
+		// gameResult := game.ProcessMainGame(bet)
+		
+		// multiple := float64(gameResult.Win) / float64(bet)
+		// reels := convertToReelsFormat(gameResult.Reels)
+		// winLines := convertToWinLinesFormat(gameResult.WinLines)
+		
+		// 記錄高倍遊戲（10倍以上）
+		// if multiple >= 10 && highWinRecorder.ShouldRecord() {
+		// 	highWinRecorder.RecordMainGameSpin(
+		// 		bet, gameResult.Win, reels, winLines,
+		// 		gameResult.IsTriggerFG, gameResult.FGType,
+		// 	)
+		// }
+		
+		// 記錄FG觸發
+		// if gameResult.IsTriggerFG && fgRecorder.ShouldRecord() {
+		// 	fgRecorder.RecordMainGameSpin(
+		// 		bet, gameResult.Win, reels, winLines,
+		// 		gameResult.IsTriggerFG, gameResult.FGType,
+		// 	)
+		// 	
+		// 	// 記錄FG詳情
+		// 	fgDetail := processFGAndGetDetail(gameResult.FGType, bet)
+		// 	fgRecorder.RecordFGDetail(fgDetail)
+		// }
+	}
+	
+	// 保存結果
+	timestamp := time.Now().Format("20060102_150405")
+	// highWinRecorder.SaveToFile(fmt.Sprintf("Script/high_win_%s.json", timestamp))
+	// fgRecorder.SaveToFile(fmt.Sprintf("Script/fg_trigger_%s.json", timestamp))
+	
+	fmt.Println("範例3完成")
+}
+
+// ============================================================
+// 範例4：整合到DataRecorder中（推薦）
+// ============================================================
+func Example_IntegrateWithDataRecorder() {
+	// 在 recorder.DataRecorder 中添加 ScriptRecorder 欄位
+	// 然後在初始化時創建它
+	
+	// dataRecorder := recorder.NewDataRecorder()
+	
+	// 啟用腳本記錄（可以從config讀取）
+	enableScriptRecording := true
+	maxScriptRecords := 1000
+	
+	if enableScriptRecording {
+		// dataRecorder.ScriptRecorder = recorder.NewScriptRecorder(
+		// 	maxScriptRecords,
+		// 	"金樹報喜",
+		// 	"1.0",
+		// )
+	}
+	
+	// 在快測循環中
+	totalRounds := 100000
+	for i := 0; i < totalRounds; i++ {
+		bet := int64(100)
+		// gameResult := game.ProcessMainGame(bet)
+		
+		// 記錄到DataRecorder（原有邏輯）
+		// dataRecorder.RecordMainGame(gameResult)
+		
+		// 同時記錄到ScriptRecorder
+		// if dataRecorder.ScriptRecorder != nil && dataRecorder.ScriptRecorder.ShouldRecord() {
+		// 	reels := convertToReelsFormat(gameResult.Reels)
+		// 	winLines := convertToWinLinesFormat(gameResult.WinLines)
+		// 	
+		// 	dataRecorder.ScriptRecorder.RecordMainGameSpin(
+		// 		bet, gameResult.Win, reels, winLines,
+		// 		gameResult.IsTriggerFG, gameResult.FGType,
+		// 	)
+		// 	
+		// 	if gameResult.IsTriggerFG {
+		// 		fgDetail := processFGAndGetDetail(gameResult.FGType, bet)
+		// 		dataRecorder.ScriptRecorder.RecordFGDetail(fgDetail)
+		// 	}
+		// }
+	}
+	
+	// 保存結果
+	timestamp := time.Now().Format("20060102_150405")
+	
+	// 保存統計報告（原有功能）
+	// dataRecorder.SaveReport(fmt.Sprintf("reports/report_%s.txt", timestamp))
+	
+	// 保存腳本檔案（新功能）
+	// if dataRecorder.ScriptRecorder != nil {
+	// 	// 方法1: 保存所有記錄到單一檔案
+	// 	dataRecorder.ScriptRecorder.SaveToFile(
+	// 		fmt.Sprintf("Script/script_all_%s.json", timestamp),
+	// 	)
+	// 	
+	// 	// 方法2: 按倍數範圍分類保存
+	// 	dataRecorder.ScriptRecorder.SaveByMultipleRange(
+	// 		fmt.Sprintf("Script/script_multiple_%s", timestamp),
+	// 	)
+	// 	
+	// 	// 方法3: 按遊戲類型分類保存
+	// 	dataRecorder.ScriptRecorder.SaveByGameType(
+	// 		fmt.Sprintf("Script/script_type_%s", timestamp),
+	// 	)
+	// }
+	
+	fmt.Println("範例4完成")
+}
+
+// ============================================================
+// 範例5：配置驅動的記錄策略
+// ============================================================
+type ScriptRecordingConfig struct {
+	Enabled           bool
+	MaxRecordsPerType map[string]int
+	MultipleThreshold float64 // 只記錄超過此倍數的遊戲
+	RecordFGDetail    bool    // 是否記錄FG詳情
+}
+
+func Example_ConfigDrivenRecording() {
+	config := ScriptRecordingConfig{
+		Enabled: true,
+		MaxRecordsPerType: map[string]int{
+			"main":          500,
+			"normal_fg":     100,
+			"golden_fg":     50,
+			"normal_topup":  50,
+			"golden_topup":  50,
+		},
+		MultipleThreshold: 5.0, // 只記錄5倍以上
+		RecordFGDetail:    true,
+	}
+	
+	if !config.Enabled {
+		return
+	}
+	
+	// 為每種類型創建記錄器
+	// recorders := make(map[string]*recorder.ScriptRecorder)
+	// for gameType, maxRecords := range config.MaxRecordsPerType {
+	// 	recorders[gameType] = recorder.NewScriptRecorder(
+	// 		maxRecords,
+	// 		fmt.Sprintf("金樹報喜-%s", gameType),
+	// 		"1.0",
+	// 	)
+	// }
+	
+	// 快測循環
+	totalRounds := 100000
+	for i := 0; i < totalRounds; i++ {
+		bet := int64(100)
+		// gameResult := game.ProcessMainGame(bet)
+		
+		// multiple := float64(gameResult.Win) / float64(bet)
+		
+		// 檢查是否達到記錄門檻
+		// if multiple >= config.MultipleThreshold {
+		// 	mainRecorder := recorders["main"]
+		// 	if mainRecorder != nil && mainRecorder.ShouldRecord() {
+		// 		reels := convertToReelsFormat(gameResult.Reels)
+		// 		winLines := convertToWinLinesFormat(gameResult.WinLines)
+		// 		
+		// 		mainRecorder.RecordMainGameSpin(
+		// 			bet, gameResult.Win, reels, winLines,
+		// 			gameResult.IsTriggerFG, gameResult.FGType,
+		// 		)
+		// 		
+		// 		// 記錄FG詳情
+		// 		if gameResult.IsTriggerFG && config.RecordFGDetail {
+		// 			fgDetail := processFGAndGetDetail(gameResult.FGType, bet)
+		// 			mainRecorder.RecordFGDetail(fgDetail)
+		// 			
+		// 			// 也記錄到對應FG類型的記錄器
+		// 			if fgRecorder, ok := recorders[gameResult.FGType]; ok {
+		// 				if fgRecorder.ShouldRecord() {
+		// 					fgRecorder.RecordMainGameSpin(
+		// 						bet, gameResult.Win, reels, winLines,
+		// 						true, gameResult.FGType,
+		// 					)
+		// 					fgRecorder.RecordFGDetail(fgDetail)
+		// 				}
+		// 			}
+		// 		}
+		// 	}
+		// }
+	}
+	
+	// 保存所有記錄器
+	timestamp := time.Now().Format("20060102_150405")
+	// for gameType, rec := range recorders {
+	// 	filename := fmt.Sprintf("Script/%s_%s.json", gameType, timestamp)
+	// 	rec.SaveToFile(filename)
+	// }
+	
+	fmt.Println("範例5完成，時間戳：", timestamp)
+}
+
+// ============================================================
+// 輔助函數範例（需要根據實際遊戲結構實作）
+// ============================================================
+
+// convertToReelsFormat 轉換reels格式
+// 假設遊戲內部使用的格式可能不同，需要轉換為[][]int
+func convertToReelsFormat(gameReels interface{}) [][]int {
+	// 這裡需要根據實際的遊戲結構來實作
+	// 範例：假設遊戲使用 [5][3]int 格式
+	
+	// 轉換為 [][]int 格式
+	reels := make([][]int, 5)
+	for i := 0; i < 5; i++ {
+		reels[i] = make([]int, 3)
+		// 填充實際資料
+		// 例如：reels[i][j] = gameReels[i][j]
+	}
+	return reels
+}
+
+// convertToWinLinesFormat 轉換winLines格式
+func convertToWinLinesFormat(gameWinLines interface{}) []interface{} {
+	// 這裡需要根據實際的遊戲結構來實作
+	// winLines := []recorder.WinLineInfo{}
+	
+	// 範例：
+	// for _, line := range gameWinLines {
+	//     winLines = append(winLines, recorder.WinLineInfo{
+	//         SymbolID:  line.SymbolID,
+	//         Count:     line.Count,
+	//         Positions: line.Positions,
+	//         WinAmount: line.WinAmount,
+	//     })
+	// }
+	
+	return []interface{}{}
+}
+
+// processFGAndGetDetail 處理FG並獲取詳細資料
+func processFGAndGetDetail(fgType string, bet int64) interface{} {
+	// 這裡需要實際執行FG遊戲並收集資料
+	
+	// fgDetail := &recorder.FGDetail{
+	// 	Type:         fgType,
+	// 	TotalFGSpins: 0,
+	// 	TotalFGWin:   0,
+	// 	FGSpins:      []recorder.FGSpin{},
+	// }
+	
+	// 執行FG遊戲
+	// for spinNum := 0; spinNum < totalFGSpins; spinNum++ {
+	//     fgResult := game.ProcessFGSpin(fgType, bet)
+	//     
+	//     fgSpin := recorder.FGSpin{
+	//         FGSpinID:       spinNum + 1,
+	//         Reels:          convertToReelsFormat(fgResult.Reels),
+	//         Win:            fgResult.Win,
+	//         AccumulatedWin: accumulatedWin,
+	//     }
+	//     
+	//     fgDetail.FGSpins = append(fgDetail.FGSpins, fgSpin)
+	//     fgDetail.TotalFGWin += fgResult.Win
+	//     fgDetail.TotalFGSpins++
+	// }
+	
+	return nil
+}
+
+// ============================================================
+// main 函數（如果需要測試範例）
+// ============================================================
+func main() {
+	fmt.Println("=== 腳本記錄器整合範例 ===")
+	fmt.Println("這是一個範例檔案，請根據實際情況調整程式碼")
+	fmt.Println("\n提示：")
+	fmt.Println("1. 取消註解相關的 import")
+	fmt.Println("2. 實作轉換函數")
+	fmt.Println("3. 整合到實際的快測流程")
+	fmt.Println("\n請選擇要執行的範例：")
+	fmt.Println("1. 基本使用")
+	fmt.Println("2. 按倍數範圍分類記錄")
+	fmt.Println("3. 只記錄特殊事件")
+	fmt.Println("4. 整合到DataRecorder（推薦）")
+	fmt.Println("5. 配置驅動的記錄策略")
+	
+	// 可以根據需要取消註解並執行相應的範例
+	// Example_BasicUsage()
+	// Example_RecordByMultiple()
+	// Example_RecordSpecialEvents()
+	// Example_IntegrateWithDataRecorder()
+	// Example_ConfigDrivenRecording()
+}
+

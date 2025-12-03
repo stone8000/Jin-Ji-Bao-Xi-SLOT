@@ -14,10 +14,9 @@ import (
 )
 
 const (
-	game_name = "九天"
-
-	PRINT_INTERVAL = 1000000
-	ODDS_VERSION   = "1.0.0"
+	PRINT_INTERVAL      = 1000000
+	ODDS_VERSION        = "1.0.0"
+	SCRIPT_RECORD_LIMIT = 500000
 )
 
 var probSetting *odds.ProbSetting
@@ -33,6 +32,7 @@ func main() {
 	probSetting = odds.NewProbSetting()
 	playInfo := play_data.NewPlayInfo(probSetting.Line_bet, probSetting.Bet_Line, probSetting.Bet_Cost, probSetting.Extra_Cost, probSetting.ExtraSetting)
 	dataRecorder = recorder.NewDataRecorder(playInfo, PRINT_INTERVAL, ODDS_VERSION)
+	dataRecorder.SetScriptRecorderMaxRecords(SCRIPT_RECORD_LIMIT)
 
 	//有jackpot時開啟
 	jackpotManager = jackpot.NewJackpotManager(probSetting.Line_bet, probSetting.JackpotAccRate, probSetting.JackpotMultiple)
@@ -75,6 +75,12 @@ func main() {
 	//將datarecorder的reel set rtp 資列輸出成csv
 	dataRecorder.ExportReelData()
 	dataRecorder.ExportAwardRangeData()
+
+	// 保存腳本JSON檔案
+	fmt.Println("\n===== 保存腳本檔案 =====")
+	dataRecorder.SaveScripts()
+	fmt.Println("金樹報喜 腳本檔案已保存完成！")
+	fmt.Println("請使用「金樹報喜腳本播放器.html」查看腳本")
 }
 
 func CheckInOutProcess(testcredit int64, autoIn int, autoOut int) int64 {

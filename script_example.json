@@ -1,0 +1,182 @@
+{
+  "game_info": {
+    "game_name": "金樹報喜",
+    "version": "1.0",
+    "record_time": "2025-11-19T12:00:00",
+    "total_spins": 100,
+    "description": "快測腳本範例"
+  },
+  "spins": [
+    {
+      "spin_id": 1,
+      "type": "main",
+      "bet": 100,
+      "win": 0,
+      "win_multiple": 0.0,
+      "reels": [
+        [15, 11, 14],
+        [16, 12, 10],
+        [17, 13, 11],
+        [15, 14, 12],
+        [16, 10, 13]
+      ],
+      "win_lines": [],
+      "is_trigger_fg": false
+    },
+    {
+      "spin_id": 2,
+      "type": "main",
+      "bet": 100,
+      "win": 500,
+      "win_multiple": 5.0,
+      "reels": [
+        [10, 10, 10],
+        [10, 10, 11],
+        [10, 12, 13],
+        [11, 14, 15],
+        [12, 16, 17]
+      ],
+      "win_lines": [
+        {
+          "symbol_id": 10,
+          "count": 5,
+          "positions": [[0,0], [0,1], [0,2], [1,0], [1,1]],
+          "win_amount": 500
+        }
+      ],
+      "is_trigger_fg": false
+    },
+    {
+      "spin_id": 3,
+      "type": "main",
+      "bet": 100,
+      "win": 300,
+      "win_multiple": 3.0,
+      "reels": [
+        [1, 15, 16],
+        [1, 17, 10],
+        [1, 11, 12],
+        [13, 14, 15],
+        [16, 17, 10]
+      ],
+      "win_lines": [
+        {
+          "symbol_id": 1,
+          "count": 3,
+          "positions": [[0,0], [1,0], [2,0]],
+          "win_amount": 300
+        }
+      ],
+      "is_trigger_fg": true,
+      "fg_type": "normal_fg",
+      "fg_detail": {
+        "type": "normal_fg",
+        "total_fg_spins": 10,
+        "total_fg_win": 8500,
+        "fg_spins": [
+          {
+            "fg_spin_id": 1,
+            "reels": [
+              [10, 10, 10],
+              [10, 10, 10],
+              [11, 11, 11],
+              [12, 12, 12],
+              [13, 13, 13]
+            ],
+            "win": 1000,
+            "accumulated_win": 1000
+          },
+          {
+            "fg_spin_id": 2,
+            "reels": [
+              [11, 11, 11],
+              [11, 11, 12],
+              [12, 12, 13],
+              [13, 13, 14],
+              [14, 14, 15]
+            ],
+            "win": 800,
+            "accumulated_win": 1800
+          }
+        ]
+      }
+    },
+    {
+      "spin_id": 4,
+      "type": "main",
+      "bet": 100,
+      "win": 15000,
+      "win_multiple": 150.0,
+      "reels": [
+        [2, 15, 16],
+        [2, 17, 10],
+        [2, 11, 12],
+        [2, 13, 14],
+        [2, 15, 16]
+      ],
+      "win_lines": [
+        {
+          "symbol_id": 2,
+          "count": 5,
+          "positions": [[0,0], [1,0], [2,0], [3,0], [4,0]],
+          "win_amount": 15000
+        }
+      ],
+      "is_trigger_fg": true,
+      "fg_type": "golden_fg",
+      "fg_detail": {
+        "type": "golden_fg",
+        "total_fg_spins": 10,
+        "total_fg_win": 25000,
+        "fg_spins": [
+          {
+            "fg_spin_id": 1,
+            "reels": [
+              [11, 11, 11],
+              [11, 11, 11],
+              [11, 11, 11],
+              [11, 11, 11],
+              [11, 11, 11]
+            ],
+            "win": 5000,
+            "accumulated_win": 5000
+          }
+        ]
+      }
+    }
+  ],
+  "statistics": {
+    "total_bet": 10000,
+    "total_win": 9500,
+    "rtp": 95.0,
+    "max_multiple": 150.0,
+    "avg_multiple": 0.95,
+    "fg_trigger_count": 2,
+    "normal_fg_count": 1,
+    "golden_fg_count": 1,
+    "normal_topup_count": 0,
+    "golden_topup_count": 0,
+    "multiple_distribution": {
+      "x_eq_0": 45,
+      "x_0_1": 30,
+      "x_1_3": 15,
+      "x_3_5": 5,
+      "x_5_10": 3,
+      "x_10_20": 1,
+      "x_20_50": 0,
+      "x_50_100": 0,
+      "x_100_200": 0,
+      "x_200_300": 0,
+      "x_300_500": 0,
+      "x_500_800": 0,
+      "x_800_1000": 0,
+      "x_1000_2000": 1,
+      "x_2000_5000": 0,
+      "x_5000_10000": 0,
+      "x_10000_20000": 0,
+      "x_20000_50000": 0,
+      "x_50000_plus": 0
+    }
+  }
+}
+
